@@ -6151,6 +6151,7 @@ _idbReady.then(()=>loadDbAsync()).then(async d=>{
   // 起動後にバックグラウンドで日次時価更新（購入記録ありカードのみ・UIはブロックしない）
   setTimeout(()=>{try{dailyAutoRefresh();}catch(e){}},1800);
   setTimeout(()=>{try{_applyIllustrators();}catch(e){}},2500);
+  setTimeout(()=>{try{_applySetNames();}catch(e){}},3000);
   setTimeout(()=>{try{_applyOwnedAdjust();}catch(e){}},3500);
   setTimeout(()=>{try{_applyCostBackfill();}catch(e){}},4500);
 });
@@ -6160,6 +6161,42 @@ _idbReady.then(()=>loadDbAsync()).then(async d=>{
 // 公式のカード検索から作った「カードid → イラストレーター」の表を当てる。
 // 手入力はさせない。すでに入っているものは触らない。1回当てたら終わり
 const ILLMAP_URL='docs/illustrators.json', ILLMAP_KEY='pokecards_illmap';
+// ── 収録タイトルの直し ──────────────────────────────
+// 取り込みで記号しか入らなかった弾（M7 など）に、正しいパック名を付ける。
+// すでに名前が入っているものは触らない
+const SETNAME_URL='docs/fix-setname.json', SETNAME_KEY='pokecards_fix_setname';
+async function _applySetNames(){
+  if(!db || !db.cards || !db.cards.length) return;
+  try{
+    const r=await fetch(SETNAME_URL+'?t='+Date.now());
+    if(!r.ok) return;
+    const j=await r.json();
+    const ver=j.updatedAt||'';
+    if(!ver || localStorage.getItem(SETNAME_KEY)===ver) return;
+    const m=j.map||{};
+    const hit=[];
+    for(const c of db.cards){
+      const v=m[(c.setId||'').toLowerCase()];
+      if(!v) continue;
+      // 記号のまま・空のときだけ入れる。手で直したものは尊重する
+      const now=(c.setName||'').trim();
+      const bare = !now || (now.length<=6 && /^[0-9A-Za-z-]+$/.test(now));
+      if(!bare || now===v.setName) continue;
+      c.setName=v.setName;
+      if(v.series) c.series=v.series;
+      hit.push(c);
+    }
+    if(hit.length){
+      for(const c of hit){ _pendingEdits[c.id]=c; _unsentIds.add(c.id); }
+      _idbPutPending(); _updateUnsentBadge();
+      saveDbDebounced();
+      renderDropdowns(); renderAll();
+      alert(hit.length+'件のカードに、正しいパック名を入れました。\n'
+           +[...new Set(hit.map(c=>c.setName))].join('\n'));
+    }
+    try{ localStorage.setItem(SETNAME_KEY, ver); }catch(e){}
+  }catch(e){ console.warn('setName', e); }
+}
 async function _applyIllustrators(){
   if(!db || !db.cards || !db.cards.length) return;
   let ver='';
