@@ -5642,15 +5642,25 @@ function delLot(id,i){const c=getCard(id);if(!c||!c.buyLots)return;c.buyLots.spl
 function addSale(id){const c=getCard(id);if(!c)return;const q=parseInt(document.getElementById('sale-q').value,10)||0;if(q<=0){alert('枚数を入力してください');return;}c.sales=c.sales||[];c.sales.push({d:document.getElementById('sale-d').value||_today(),q,p:_num(document.getElementById('sale-p').value)});upsertCard(c);renderAssetSection(id);renderStats();}
 function delSale(id,i){const c=getCard(id);if(!c||!c.sales)return;c.sales.splice(i,1);upsertCard(c);renderAssetSection(id);renderStats();}
 function _normImg(src){if(!src)return '';if(src.startsWith('//'))src='https:'+src;return src.replace(/[?&]width=\d+/,'').replace(/\?$/,'').replace(/&$/,'');}
+// 失敗した理由を残す。晴れる屋2は混んでいると弾いてくるので、
+// 「押しても何も起きない」と区別がつかないと原因が分からない
+let _lastFetchWhy='';
 async function _fetchHandleProduct(handle){
+  _lastFetchWhy='';
   try{
     const r=await fetch(`https://www.hareruya2.com/products/${encodeURIComponent(handle)}.json`,{cache:'no-store'});
-    if(!r.ok)return null;
-    const p=((await r.json())||{}).product;if(!p)return null;
+    if(!r.ok){
+      _lastFetchWhy = r.status===404 ? 'gone'
+                    : (r.status===429||r.status===403||r.status===503) ? 'busy'
+                    : 'http'+r.status;
+      return null;
+    }
+    const p=((await r.json())||{}).product;
+    if(!p){ _lastFetchWhy='empty'; return null; }
     const v=p.variants&&p.variants[0];const n=v?parseFloat(v.price):NaN;
     const img=_normImg(((p.images&&p.images[0])||{}).src||'');
     return {price:isNaN(n)?null:Math.round(n), image:img};
-  }catch(e){return null;}
+  }catch(e){ _lastFetchWhy='net'; return null; }
 }
 async function refreshCardPrice(c){
   if(!c.priceHandle)return false;
@@ -5672,9 +5682,27 @@ async function refreshOne(id){
   const c=getCard(id);if(!c)return;
   if(!c.priceHandle){alert('このカードは晴れる屋ハンドル未設定のため自動取得できません。');return;}
   _setSyncStatus('syncing','時価取得中');
+  const before=_num(c.price);
   const ok=await refreshCardPrice(c);
-  if(ok){upsertCard(c);renderAssetSection(id);renderStats();renderCards();_setSyncStatus('synced','取得 '+c.priceUpdatedAt);}
-  else _setSyncStatus('error','取得失敗');
+  if(ok){
+    upsertCard(c);renderAssetSection(id);renderStats();renderCards();
+    _setSyncStatus('synced','取得 '+c.priceUpdatedAt);
+    return;
+  }
+  _setSyncStatus('error','取得失敗');
+  // 黙って終わると「押しても反応しない」と区別がつかないので、理由を出す
+  const why={
+    busy:'晴れる屋2に断られました（混んでいるときに出ます）。\n'
+        +'少し時間を空けてから押してください。\n'
+        +'「🔄 時価更新」でまとめて取っている最中は特に起きやすいです。',
+    gone:'このカードは晴れる屋2から無くなっています（在庫切れ・廃番）。\n'
+        +'時価は前のままにしてあります。',
+    net:'晴れる屋2につながりませんでした。通信を確かめてください。',
+    empty:'晴れる屋2が中身を返しませんでした。'
+  }[_lastFetchWhy] || ('取れませんでした（'+(_lastFetchWhy||'理由不明')+'）。');
+  alert('時価を取れませんでした。\n\n'+why
+       +'\n\nいまの時価: '+(before>0?fmtYen(before):'未取得')
+       +(c.priceUpdatedAt?'（'+c.priceUpdatedAt+' 時点）':''));
 }
 async function _runPool(items,worker,conc){
   let i=0;const run=async()=>{while(i<items.length){const idx=i++;try{await worker(items[idx]);}catch(e){}}};
