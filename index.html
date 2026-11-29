@@ -6229,6 +6229,30 @@ async function _applyCostBackfill(){
   const ver=j.updatedAt||'';
   if(!ver || localStorage.getItem(COST_KEY)===ver) return;
   const idx=new Map(db.cards.map(c=>[c.id,c]));
+  // 入れてしまった推定を取り消す。実際の支払額と違うものは、
+  // 入っていないほうがまし（原価が合っていないと損益が意味を失う）
+  if(j.drop){
+    let gone=0, yenBack=0;
+    for(const id in j.drop){
+      const c=idx.get(id); if(!c || !c.buyLots) continue;
+      const days=new Set(j.drop[id]);
+      const keep=c.buyLots.filter(l=>{
+        const hit=days.has(String(l.d||'')) && /^推定/.test(String(l.memo||''));
+        if(hit){ gone++; yenBack+=(+l.p||0)*(+l.q||1); }
+        return !hit;
+      });
+      if(keep.length!==c.buyLots.length){
+        c.buyLots=keep;
+        c.editedAt=new Date().toISOString();
+        _pendingEdits[c.id]=c; _unsentIds.add(c.id);
+      }
+    }
+    if(gone){
+      _idbPutPending(); _updateUnsentBadge(); saveDbDebounced(); renderAll();
+      alert('推定で入れていた購入記録 '+gone+'件（'+fmtYen(yenBack)+'）を取り消しました。\n'
+           +'実際の支払額と違っていたためです。');
+    }
+  }
   const todo=[];
   for(const id in (j.map||{})){
     const c=idx.get(id);
