@@ -6163,7 +6163,8 @@ _idbReady.then(()=>loadDbAsync()).then(async d=>{
 const ILLMAP_URL='docs/illustrators.json', ILLMAP_KEY='pokecards_illmap';
 // ── 収録タイトルの直し ──────────────────────────────
 // 取り込みで記号しか入らなかった弾（M7 など）に、正しいパック名を付ける。
-// すでに名前が入っているものは触らない
+// すでに名前が入っているものは触らない（over に挙げたものだけ例外）。
+// 同じ記号で中身が違う弾（MG＝/038はMEGA・/016はBW）は only で番号で分ける
 const SETNAME_URL='docs/fix-setname.json', SETNAME_KEY='pokecards_fix_setname';
 async function _applySetNames(){
   if(!db || !db.cards || !db.cards.length) return;
@@ -6178,10 +6179,15 @@ async function _applySetNames(){
     for(const c of db.cards){
       const v=m[(c.setId||'').toLowerCase()];
       if(!v) continue;
-      // 記号のまま・空のときだけ入れる。手で直したものは尊重する
+      // 同じ記号を2つの弾で使っていることがある（MG など）。
+      // only があるときは、カード番号が合うものだけに入れる
+      if(v.only && !((c.cardNumber||'').toUpperCase().endsWith(v.only.toUpperCase()))) continue;
       const now=(c.setName||'').trim();
+      if(now===v.setName) continue;
+      // 記号のまま・空のときだけ入れる。手で直したものは尊重する。
+      // ただし over に挙げた名前（前にこちらが間違えて入れたもの）は上書きする
       const bare = !now || (now.length<=6 && /^[0-9A-Za-z-]+$/.test(now));
-      if(!bare || now===v.setName) continue;
+      if(!bare && !((v.over||[]).includes(now))) continue;
       c.setName=v.setName;
       if(v.series) c.series=v.series;
       hit.push(c);
