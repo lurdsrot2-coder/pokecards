@@ -5325,8 +5325,16 @@ function _showBuyQueue(){
       const qn=x=>Math.max(1,+x.n||1);
       const sum=list.reduce((a,x)=>a+(+x.price||0)*qn(x),0);
       const pcs=list.reduce((a,x)=>a+qn(x),0);
+      // 値段が付いていないものは購入記録が残らない。黙って通すと
+      // 「買ったのに原価が入っていない」が後から分かることになる
+      const noP=list.filter(x=>!(+x.price>0)).length;
+      if(noP && !confirm('⚠ '+nm+' の '+noP+'件に値段が入っていません。\n'
+                  +'このまま進めると、その '+noP+'件は購入記録（原価）が残りません。\n\n'
+                  +'買い得リストを「⟳ 更新」してから＋1し直すと値段が付きます。\n'
+                  +'それでも進めますか？')) return;
       if(!confirm(nm+' の '+list.length+'件'
                   +(pcs!==list.length?'（'+pcs+'枚）':'')+'に＋1します。\n'
+                  +(noP?'うち '+noP+'件は値段が無いので、購入記録は残りません。\n':'')
                   +'カード1枚ずつ、それぞれの値段で購入ロットに記録します'
                   +'（合計 '+fmtYen(sum)+'）。\n'
                   +'ほかの店のぶんは残します。よろしいですか？')) return;
@@ -6225,9 +6233,12 @@ async function _applyCostBackfill(){
   for(const id in (j.map||{})){
     const c=idx.get(id);
     if(!c) continue;
-    if(c.buyLots && c.buyLots.length) continue;   // すでに記録があるものは触らない
+    // 同じ日の記録があるものだけ飛ばす。日付が違えば別の買い物なので入れる
+    // （前は「記録が1件でもあれば触らない」だったので、あとから抜けた日を
+    //   埋められなかった）
+    const had=new Set((c.buyLots||[]).map(l=>String(l.d||'')));
     const v=j.map[id];
-    const lots=(Array.isArray(v)?v:[v]).filter(o=>o && o.p)
+    const lots=(Array.isArray(v)?v:[v]).filter(o=>o && o.p && !had.has(String(o.d||'')))
                  .sort((a,b)=>String(a.d||'').localeCompare(String(b.d||'')));
     if(!lots.length) continue;
     todo.push({c:c, lots:lots});
@@ -6246,8 +6257,11 @@ async function _applyCostBackfill(){
   }
   const now=new Date().toISOString();
   for(const t of todo){
-    t.c.buyLots=t.lots.map(o=>({d:o.d||now.slice(0,10), q:+o.q||1, p:o.p,
-                  memo:'推定'+(o.shop?'／'+(BUYQ_SHOP[o.shop]||o.shop):'')}));
+    // 足す（上書きしない）。すでに在る記録を消さないため
+    t.c.buyLots=(t.c.buyLots||[]).concat(
+      t.lots.map(o=>({d:o.d||now.slice(0,10), q:+o.q||1, p:o.p,
+                      memo:'推定'+(o.shop?'／'+(BUYQ_SHOP[o.shop]||o.shop):'')})));
+    t.c.buyLots.sort((a,b)=>String(a.d||'').localeCompare(String(b.d||'')));
     t.c.editedAt=now;
     _pendingEdits[t.c.id]=t.c; _unsentIds.add(t.c.id);
   }
