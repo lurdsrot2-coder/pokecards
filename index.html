@@ -6284,7 +6284,8 @@ async function _applyCostBackfill(){
     // 足す（上書きしない）。すでに在る記録を消さないため
     t.c.buyLots=(t.c.buyLots||[]).concat(
       t.lots.map(o=>({d:o.d||now.slice(0,10), q:+o.q||1, p:o.p,
-                      memo:'推定'+(o.shop?'／'+(BUYQ_SHOP[o.shop]||o.shop):'')})));
+                      // 店の注文メールから取ったものは「推定」ではない
+                      memo:o.memo || ('推定'+(o.shop?'／'+(BUYQ_SHOP[o.shop]||o.shop):''))})));
     t.c.buyLots.sort((a,b)=>String(a.d||'').localeCompare(String(b.d||'')));
     t.c.editedAt=now;
     _pendingEdits[t.c.id]=t.c; _unsentIds.add(t.c.id);
