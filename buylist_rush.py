@@ -1538,7 +1538,29 @@ def load_db():
         else:
             cards[cid] = card
     _overlay_illustrators(cards)
+    _overlay_images(cards)
     return cards
+
+
+def _overlay_images(cards):
+    """晴れる屋2が画像を差し替えて、古いURLが404になったカードを今の画像にする。
+
+    docs/fix-images.json（カードid → 今の画像URL）を当てる。表は
+    make_fix_images.py で晴れる屋2の商品一覧から作る。
+    """
+    try:
+        m = (json.load(io.open(os.path.join(HERE, 'docs', 'fix-images.json'),
+                               encoding='utf-8')).get('map') or {})
+    except Exception:
+        return
+    n = 0
+    for cid, url in m.items():
+        c = cards.get(cid)
+        if c is not None and url and not c.get('customImage') and c.get('image') != url:
+            c['image'] = url
+            n += 1
+    if n:
+        log('  画像が差し替わっていたカード %d枚を今の画像にしました' % n)
 
 
 def _overlay_illustrators(cards):

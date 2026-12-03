@@ -501,7 +501,57 @@ const grid=document.getElementById('grid');
 // 一覧を一気にめくったときの一時的な失敗（画像サーバーの混雑など）まで
 // 「画像が出ない」のまま残ってしまうので、間をあけて4回まで読み直す
 const IMG_WAIT=[1500, 4000, 10000, 25000];
-function imgRetry(el){
+// 晴れる屋2が画像を差し替えると、カードデータに残っている古いURLは404になる。
+// 読み直しても戻らないので、最初の失敗で晴れる屋2から今の画像URLを取り直す
+// （アプリ本体の自動修復と同じ取り方）。見つけたURLは端末に覚えておく
+const IMG_FIX_KEY='pcImgFix';
+let imgFix={};
+try{ imgFix=JSON.parse(localStorage.getItem(IMG_FIX_KEY)||'{}')||{}; }catch(_){ imgFix={}; }
+const _fxQ=[], _fxTried=new Set();
+let _fxRun=false, _fxFails=0, _fxPause=0;
+function imgFixQueue(el){
+  const id=el.dataset.cid||'';
+  if(!/^hareruya2-\d+$/.test(id) || _fxTried.has(id) || Date.now()<_fxPause || _fxQ.length>200) return false;
+  _fxTried.add(id); _fxQ.push(el); imgFixDrain();
+  return true;
+}
+async function imgFixDrain(){
+  if(_fxRun) return;
+  _fxRun=true;
+  while(_fxQ.length){
+    const el=_fxQ.shift(), id=el.dataset.cid;
+    let im='', retry=false;
+    try{
+      const r=await fetch('https://www.hareruya2.com/products/'+id.slice(10)+'.json',{cache:'no-store'});
+      if(r.ok){
+        const p=((await r.json())||{}).product||{};
+        im=String(((p.images||[])[0]||{}).src||'');
+        if(im.startsWith('//')) im='https:'+im;
+      }else retry=(r.status===429||r.status===503||r.status===403);
+    }catch(_){ retry=true; }
+    if(im && im!==el.dataset.src){
+      imgFix[id]=im;
+      try{ localStorage.setItem(IMG_FIX_KEY, JSON.stringify(imgFix)); }catch(_){}
+      // 同じカードの画像を全部差し替える（ほかの店の出品も同じ画像を使っている）
+      document.querySelectorAll('img[data-cid="'+id+'"]').forEach(x=>{
+        x.dataset.try=0; x.dataset.src=im; x.src=im; });
+      _fxFails=0;
+    }else{
+      if(retry){ _fxTried.delete(id); if(++_fxFails>=3){ _fxPause=Date.now()+60000; _fxQ.length=0; } }
+      else _fxFails=0;
+      // 取り直せなかったものは、いつもの読み直しに戻す
+      if(el.isConnected) imgRetry(el, true);
+    }
+    await new Promise(s=>setTimeout(s, retry?1200:300));
+  }
+  _fxRun=false;
+}
+function imgRetry(el, fromFix){
+  if(!fromFix && !el.dataset.fx){
+    el.dataset.fx='1';
+    if(!el.dataset.src) el.dataset.src=el.getAttribute('src')||'';
+    if(imgFixQueue(el)) return;
+  }
   const n=+(el.dataset.try||0);
   if(!el.dataset.src) el.dataset.src=el.getAttribute('src')||'';
   if(n>=IMG_WAIT.length || !el.dataset.src){
@@ -1120,8 +1170,8 @@ function tile(r){
       +'" target="_blank" rel="noopener" title="'+(r.id?'カードマネージャーでこのカードを見る':'商品ページ')+'">'
     // 読めなかったら時間をおいて読み直し、それでも駄目ならカード名を出す
     // （真っ黒のままだと何のカードか分からない）。imgRetry を参照
-    +(r.img?'<img loading="lazy" src="'+esc(r.img)+'" alt="" data-nm="'+esc(r.name)+'" '
-            +'onerror="imgRetry(this)">'
+    +(r.img?'<img loading="lazy" src="'+esc(imgFix[r.id]||r.img)+'" alt="" data-nm="'+esc(r.name)+'" '
+            +'data-cid="'+esc(r.id||'')+'" onerror="imgRetry(this)">'
           :'<div class="ni">画像なし</div>')
     +'</a>'
     +'<div class="bdg l"><span class="b '+r.shop+'">'+shopName+'</span>'
@@ -1494,10 +1544,14 @@ async function load(force){
   const b=document.getElementById('reload');
   b.disabled=true; if(force) b.textContent='⟳ 取得中…';
   try{
+    // 晴れる屋2で画像が差し替わったカードの、今の画像URLの表（無くても続ける）
+    const fx=fetch('fix-images.json?t='+Date.now()).then(r=>r.ok?r.json():{}).catch(()=>({}));
     const r=await fetch(SRC+'?t='+Date.now(), force?{cache:'reload'}:{});
     if(!r.ok) throw new Error(r.status);
     const d=await r.json();
     rows=toRows(d);
+    const fm=((await fx)||{}).map||{};
+    for(const x of rows){ const v=fm[x.id]; if(v && x.img) x.img=v; }
     const n=await overlayOwned(force);
     show(d, n);
   }catch(e){
