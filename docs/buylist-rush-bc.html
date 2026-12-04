@@ -452,7 +452,7 @@ syncDone();
 let rows=[], view=[], shown=0,
     st={cheap:0,best:0,few:0,fav:0,p1:0,flag:'',cond:'',shop:'',own:'',ser:new Set(),rar:new Set(),tag:new Set(),
         mall:new Set(),ill:new Set(),poke:new Set(),set:new Set(),
-        lo:null,hi:null,min:0,q:'',sort:'cr',card:''};
+        lo:null,hi:null,min:0,q:'',sort:'ratio',card:''};
 // この店だけは毎回同じタブで開く。BIGWEBはタブごとにカートが分かれるので、
 // 新しいタブで開くと1枚ずつ別のカートに入ってしまう。
 // （window.open に noopener を付けると名前が無視されて新しいタブになるので付けない）
@@ -1583,7 +1583,7 @@ function resetAll(){
   st.ser.clear(); st.rar.clear(); st.tag.clear(); st.mall.clear(); st.ill.clear();
   st.set.clear();
   st.poke.clear();
-  st.lo=null; st.hi=null; st.min=0; st.q=''; st.sort='cr'; st.card='';
+  st.lo=null; st.hi=null; st.min=0; st.q=''; st.sort='ratio'; st.card='';
   backTo=null;
   for(const b of document.querySelectorAll('.tg')) b.classList.remove('on');
   for(const id of ['f-lo','f-hi','q']){ const e=document.getElementById(id); if(e) e.value=''; }
