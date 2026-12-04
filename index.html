@@ -1057,6 +1057,12 @@ function _pickOwned(mineC, theirC, baseStr){
   }
   return Math.max(mo,to);                        // どちらも変えていないのに違う＝巻き戻り
 }
+// カードの「いつの版か」。操作した時刻・時価を取った日のうち新しいほう
+function _freshness(c){
+  const a=Date.parse(c&&(c.editedAt||c.ownedAt)||0)||0;
+  const p=Date.parse(c&&c.priceUpdatedAt||0)||0;
+  return Math.max(a,p);
+}
 function _merge3(base,mine,theirs){
   if(!base||!theirs||!Array.isArray(theirs.cards)) return mine;
   const baseMap=new Map(base.cards.map(c=>[c.id,JSON.stringify(c)]));
@@ -1073,6 +1079,10 @@ function _merge3(base,mine,theirs){
       out.set(c.id, own!=null&&own!==(c.owned||0) ? {...c, owned:own} : c);
       mineWins++;
     } else {
+      // こちらは基準から変えていない。相手の中身が基準より古いなら、
+      // それは「相手が変えた」のではなく古い版を読んでしまっただけなので、こちらを残す
+      // （購入記録・時価が古い値に戻される事故の防止）
+      if(t && _freshness(t) < _freshness(c)){ out.set(c.id, c); theirsKept++; guarded++; continue; }
       const own=_pickOwned(c,t,b);
       if(t && own!=null && own!==(t.owned||0)){    // 相手側で枚数が巻き戻っている
         out.set(c.id, {...t, owned:own, ownedAt:c.ownedAt||t.ownedAt});
@@ -1094,6 +1104,7 @@ async function _mergeBeforePush(){
   try{
     const sha=await _remoteDataSha();
     if(sha && _lastSeenRemote && sha===_lastSeenRemote) return db; // 誰も変えていない＝そのまま
+    if(sha && _pushedSha && sha===_pushedSha) return db;            // 最後に変えたのは自分＝そのまま
     if(!_baseDb) return db;                                        // 基準が無ければ従来どおり
     const remote=await _repoGet();
     if(!remote||!Array.isArray(remote.cards)) return db;
@@ -4762,15 +4773,24 @@ function _applyDelta(base,delta){
   return { ...base, cards:[...map.values()],
            lastUpdated: delta.updatedAt||base.lastUpdated };
 }
+// 読めなかったときは例外にする（null を返さない）。
+// 以前は読めないと「差分なし」として null を返していたので、送信した直後の
+// まだ読めない版で data.json だけの古い中身を「クラウドの最新」と取り違え、
+// 送ったばかりの＋1の購入記録や時価を古い値で上書きして送り返していた
+// （2026-12-04 09:45 に93枚ぶん巻き戻ったのを確認）。
+// delta.json は畳み込んでも空の {ops:{}} で残るので、無いことは普通は無い
 async function _fetchDelta(owner,repo,commitSha){
-  try{
-    const u=commitSha
-      ? `https://raw.githubusercontent.com/${owner}/${repo}/${commitSha}/delta.json`
-      : `https://raw.githubusercontent.com/${owner}/${repo}/main/delta.json?_=${Date.now()}`;
-    const r=await fetch(u,{cache:'no-store'});
-    if(!r.ok) return null;              // 未作成なら null（正常）
-    return await r.json();
-  }catch(e){ return null; }
+  const u=commitSha
+    ? `https://raw.githubusercontent.com/${owner}/${repo}/${commitSha}/delta.json`
+    : `https://raw.githubusercontent.com/${owner}/${repo}/main/delta.json?_=${Date.now()}`;
+  for(let a=0;a<3;a++){
+    try{
+      const r=await fetch(u,{cache:'no-store'});
+      if(r.ok) return await r.json();
+    }catch(e){}
+    await new Promise(s=>setTimeout(s,1500*(a+1)));   // できたばかりの版はすぐには読めないことがある
+  }
+  throw new Error('delta.json を読めませんでした');
 }
 // base(前回同期時点) と現在の db を比べて変更点だけ抽出する
 function _diffOps(base,cur){
@@ -4811,7 +4831,11 @@ async function _repoGet() {
     if (!rawR.ok) throw new Error('raw:' + rawR.status);
     console.log('_repoGet OK: commitSha=', commitSha.slice(0,7));
     const full = await rawR.json();
-    const delta = await _fetchDelta(owner, repo, commitSha);
+    let delta;
+    // 差分を読めないときは「クラウドの中身は分からない」として null を返す。
+    // data.json だけを最新として扱うと古い中身で上書きしてしまうので、下の予備経路にも回さない
+    try { delta = await _fetchDelta(owner, repo, commitSha); }
+    catch(e) { console.warn('_repoGet: 差分を読めないので今回は見送ります'); return null; }
     return delta ? _applyDelta(full, delta) : full;
   } catch(e) {
     console.warn('_repoGet失敗:', e.message, '→ fallback');
@@ -4822,7 +4846,7 @@ async function _repoGet() {
       );
       if (!r.ok) return null;
       const full = await r.json();
-      const delta = await _fetchDelta(owner, repo, null);
+      const delta = await _fetchDelta(owner, repo, null);   // 読めなければ例外→null
       return delta ? _applyDelta(full, delta) : full;
     } catch(e2) { return null; }
   }
@@ -6341,12 +6365,18 @@ async function _applyCostBackfill(){
   if(!todo.length){ try{ localStorage.setItem(COST_KEY, ver); }catch(e){} return; }
   const pcs=todo.reduce((a,t)=>a+t.lots.reduce((b,o)=>b+(+o.q||1),0),0);
   const sum=todo.reduce((a,t)=>a+t.lots.reduce((b,o)=>b+o.p*(+o.q||1),0),0);
-  if(!confirm('＋1した履歴と買い得リストの履歴から、過去の購入金額を割り出しました。\n\n'
+  // 推定ではない（＋1のときに記録した値段そのもの）なら、そう書く
+  const guess=todo.some(t=>t.lots.some(o=>!o.memo || /^推定/.test(o.memo)));
+  if(!confirm((guess
+        ? '＋1した履歴と買い得リストの履歴から、過去の購入金額を割り出しました。\n\n'
+        : (j.note||'消えてしまった購入記録を戻します。')+'\n\n')
       +todo.length+'種・'+pcs+'枚・合計 '+fmtYen(sum)+' を購入記録に入れます。\n'
       +'カード1枚ずつ、買った日と値段で分けて入ります。\n'
-      +'＋1した時刻の買い得リストから、その店に出ていた値段を当てたものなので\n'
-      +'「推定」です。\n'
-      +'すでに購入記録があるカードには触りません。\n\n入れてよろしいですか？')){
+      +(guess
+        ? '＋1した時刻の買い得リストから、その店に出ていた値段を当てたものなので\n'
+          +'「推定」です。\n'
+        : '＋1したときに記録した値段そのものです。\n')
+      +'同じ日の購入記録がすでにあるカードには触りません。\n\n入れてよろしいですか？')){
     try{ localStorage.setItem(COST_KEY, ver); }catch(e){}
     return;
   }
@@ -6366,7 +6396,7 @@ async function _applyCostBackfill(){
   renderAll();
   try{ localStorage.setItem(COST_KEY, ver); }catch(e){}
   alert(todo.length+'種 / '+pcs+'枚に購入記録を入れました（合計 '+fmtYen(sum)+'）。\n'
-       +'「推定」と付いているので、違うものは詳細画面の✕で消せます。');
+       +(guess?'「推定」と付いているので、':'')+'違うものは詳細画面の✕で消せます。');
 }
 
 // ── PWA Manifest（動的生成） ──────────────────────────
