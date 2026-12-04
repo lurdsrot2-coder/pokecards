@@ -507,6 +507,15 @@ const IMG_WAIT=[1500, 4000, 10000, 25000];
 const IMG_FIX_KEY='pcImgFix';
 let imgFix={};
 try{ imgFix=JSON.parse(localStorage.getItem(IMG_FIX_KEY)||'{}')||{}; }catch(_){ imgFix={}; }
+// 晴れる屋2から商品ごと消えたカードは取り直しても見つからない。
+// そのときは出品している店（BIGWEB・トレトク）の商品画像を代わりに出す
+let SHOPIMG={};
+function useShopImg(el){
+  const s=SHOPIMG[el.dataset.cid||''];
+  if(!s || el.dataset.shop) return false;
+  el.dataset.shop='1'; el.dataset.try=0; el.dataset.src=s; el.src=s;
+  return true;
+}
 const _fxQ=[], _fxTried=new Set();
 let _fxRun=false, _fxFails=0, _fxPause=0;
 function imgFixQueue(el){
@@ -539,8 +548,11 @@ async function imgFixDrain(){
     }else{
       if(retry){ _fxTried.delete(id); if(++_fxFails>=3){ _fxPause=Date.now()+60000; _fxQ.length=0; } }
       else _fxFails=0;
-      // 取り直せなかったものは、いつもの読み直しに戻す
-      if(el.isConnected) imgRetry(el, true);
+      // 商品が無くなっていたら店の画像に。それも無ければいつもの読み直しに戻す
+      if(el.isConnected){
+        if(!retry && useShopImg(el)) document.querySelectorAll('img[data-cid="'+id+'"]').forEach(x=>{ if(x!==el) useShopImg(x); });
+        else imgRetry(el, true);
+      }
     }
     await new Promise(s=>setTimeout(s, retry?1200:300));
   }
@@ -555,6 +567,7 @@ function imgRetry(el, fromFix){
   const n=+(el.dataset.try||0);
   if(!el.dataset.src) el.dataset.src=el.getAttribute('src')||'';
   if(n>=IMG_WAIT.length || !el.dataset.src){
+    if(useShopImg(el)) return;
     const p=el.parentNode;
     if(p) p.innerHTML='<div class="ni">'+esc(el.dataset.nm||'')+'</div>';
     return;
@@ -1114,6 +1127,7 @@ function toRows0(d){
       lst:i.lst==null?'':(a[i.lst]||''),
       // 店の表記そのままの状態。無い店は頭文字のまま
       cnd:(i.cnd==null?'':(a[i.cnd]||''))||(i.cond==null?'':a[i.cond]),
+      simg:i.simg==null?'':(a[i.simg]||''),
       id:rawId || (hr?bd+hr:''),
       shop:shop,
       vid:i.vid==null?'':(a[i.vid]||''),
@@ -1552,6 +1566,9 @@ async function load(force){
     rows=toRows(d);
     const fm=((await fx)||{}).map||{};
     for(const x of rows){ const v=fm[x.id]; if(v && x.img) x.img=v; }
+    // 店の商品画像（BIGWEB・トレトク）。同じカードを別の店が出していても使えるよう、カードごとにまとめる
+    SHOPIMG={};
+    for(const x of rows){ if(x.simg && x.id && !SHOPIMG[x.id]) SHOPIMG[x.id]=x.simg; }
     const n=await overlayOwned(force);
     show(d, n);
   }catch(e){
