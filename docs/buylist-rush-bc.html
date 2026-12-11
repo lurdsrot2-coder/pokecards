@@ -97,6 +97,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .tg.on.FA{background:rgba(124,77,255,.28);border-color:#7c4dff;color:#fff}
 .tg.on.HB{background:rgba(0,188,212,.28);border-color:#00bcd4;color:#fff}
 .tg.on.CL{background:rgba(255,82,82,.25);border-color:#ff5252;color:#fff}
+.tg.on.H2{background:rgba(255,214,0,.22);border-color:#ffd600;color:#fff}
 .tg.on.CR{background:rgba(0,229,149,.25);border-color:var(--gr);color:#fff}
 .tg.on.TC{background:rgba(90,160,255,.28);border-color:#5aa0ff;color:#fff}
 .tg.on.TT{background:rgba(255,170,60,.28);border-color:#ffaa3c;color:#fff}
@@ -154,6 +155,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .b.FA{background:rgba(124,77,255,.9);color:#fff}
 .b.HB{background:rgba(0,188,212,.9);color:#00222a}
 .b.CL{background:rgba(255,82,82,.9);color:#2a0000}
+.b.H2{background:rgba(255,214,0,.92);color:#2a2300}
 .b.CR{background:rgba(0,229,149,.9);color:#032317}
 .b.TC{background:rgba(90,160,255,.92);color:#04122b}
 .b.TT{background:rgba(255,170,60,.92);color:#2b1600}
@@ -338,6 +340,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
  <button class="tg FA" data-s="FA">フルアヘッド</button>
  <button class="tg HB" data-s="HB">ホビステ</button>
  <button class="tg CL" data-s="CL">カードラボ</button>
+ <button class="tg H2" data-s="H2" title="晴れる屋2の傷有り（グレード 状態A〜D の商品）">晴れる屋2傷有</button>
  <button class="tg MC" data-s="MC" title="「メルカリで探す」で読み取った出品。売り切れは「売れた」で見られます">メルカリ</button>
  <button class="tg" data-c="A">A</button>
  <button class="tg" data-c="B">B</button>
@@ -391,7 +394,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 <div id="note">
 <details class="thline" id="thline"></details>
 カードラッシュ（状態B/C/Dのみ）・トレカキャンプ・トレトク・福福トレカ・BIGWEB・遊々亭・
-トレコロ・プライスベース・オルタ・DMMマイカ・駿河屋の在庫を並べています。
+トレコロ・プライスベース・オルタ・DMMマイカ・駿河屋・晴れる屋2（傷有り）の在庫を並べています。
 状態の表記がないものは A（通常品）です。<br>
 状態B＝キズ・スレ・くすみ・小さな凹みあり。状態C＝全体のキズ、折れ、凹み、軽度の水濡れ等あり。
 状態D＝それ以上に傷んでいるもの。B以下は店側が「コレクション用にはお勧めしない」としているので、
@@ -410,7 +413,8 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 const SRC='buylist-rush-bc.json', DELTA='../delta.json', PAGE=200;
 const SHOP={CR:'ラッシュ',TC:'キャンプ',TT:'トレトク',FF:'福福',BW:'BIGWEB',
             YY:'遊々亭',TR:'トレコロ',PB:'プライスベース',OL:'オルタ',MY:'マイカ',
-            SG:'駿河屋',BE:'Bee本舗',FA:'フルアヘッド',HB:'ホビステ',CL:'カードラボ',MC:'メルカリ'};
+            SG:'駿河屋',BE:'Bee本舗',FA:'フルアヘッド',HB:'ホビステ',CL:'カードラボ',
+            H2:'晴れる屋2傷有',MC:'メルカリ'};
 const QKEY='pokecards_buyqueue';       // アプリ(index.html)に渡す＋1の控え。同じオリジンなので共有できる
 let CART='', byCard=new Map(), SHIPS={};
 let bestCr=new Map();       // カードid → いちばん安い値段
@@ -2233,7 +2237,7 @@ addEventListener('message', e=>{
 // ページは静的なので、ここでは取得できない。リポジトリに依頼を置いて、
 // PC側（buylist_rush.py --watch）が2分おきに拾って実行する
 const RF_MIN={CR:8,TC:25,TT:15,FF:2,BW:10,YY:7,TR:10,PB:70,OL:2,MY:15,
-              SG:9,BE:2,FA:21,HB:12,CL:1};
+              SG:9,BE:2,FA:21,HB:12,CL:1,H2:4};
 const RF_REQ='docs/refresh-request.json', RF_ST='refresh-status.json';
 function rfRepo(){
   const owner=(location.hostname.split('.')[0])||'';
