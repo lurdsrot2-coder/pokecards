@@ -572,6 +572,7 @@ body.progging #grid{padding-bottom:64px}
   <button class="hbtn" id="btn-sync" style="border-color:rgba(0,245,255,.35);color:var(--cyan)">↑ 同期</button>
   <button class="hbtn" id="btn-pull" style="border-color:rgba(0,229,149,.35);color:#00e595">↓ 取得</button>
   <button class="hbtn" id="btn-reprice" style="border-color:rgba(255,180,0,.45);color:var(--gold)" title="所持カードの時価を晴れる屋カタログから一括更新">🔄 時価更新</button>
+  <button class="hbtn" id="btn-fiximg" style="border-color:rgba(255,180,0,.45);color:var(--gold)" title="表示できなくなった画像をまとめて探して、晴れる屋2から取り直す">🖼 画像直し</button>
   <button class="hbtn" id="btn-pftrend" style="border-color:rgba(0,229,149,.45);color:#00e595" title="含み損益・保有時価の推移グラフ">📈 推移</button>
   <button class="hbtn" id="btn-rates" style="border-color:rgba(0,245,255,.45);color:var(--cyan)" title="レアリティ・タグ・種別ごとの収集率">📊 収集率</button>
   <span id="cfg-status">―</span>
@@ -5917,6 +5918,120 @@ function _repriceOrder(list){
   }
   return list.slice().sort((a,b)=>key.get(a)-key.get(b));
 }
+// ── 画像の一括直し ─────────────────────────────────
+// 晴れる屋2が商品画像を貼り替えると、前のURLは404になって🃏のまま残る。
+// これまでは「そのカードを画面に出したとき」にしか気づけず、1枚ずつしか直らなかった。
+//  ① 点検 … 画像URLにHEADを投げるだけ。中身は落とさないのでCDNだけで完結し、数分で終わる
+//  ② 取り直し … 404だったものだけ、晴れる屋2の商品JSONから新しいURLをもらう（同時3件）
+// 商品ごと無くなっている（廃番）ものは取りようがないので、覚えておいて1週間は飛ばす
+const DEADIMG_KEY='pokecards_dead_img', DEADIMG_DAYS=7;
+function _deadImgLoad(){try{return JSON.parse(localStorage.getItem(DEADIMG_KEY)||'{}')||{};}catch(e){return {};}}
+function _deadImgSave(m){try{localStorage.setItem(DEADIMG_KEY,JSON.stringify(m));}catch(e){}}
+async function fixAllImages(){
+  if(!db||!db.cards||!db.cards.length){alert('カードがありません。');return;}
+  const dead=_deadImgLoad(), fresh=Date.now()-DEADIMG_DAYS*86400000;
+  // 自分で入れた画像(customImage)は触らない
+  const all=db.cards.filter(c=>c.id.startsWith('hareruya2-')
+    && !((c.customImage||'').trim())
+    && /^https:\/\/cdn\.shopify\.com\//.test(c.image||''));
+  if(!all.length){alert('点検できる画像がありません。');return;}
+  const list=all.filter(c=>!((dead[c.id]||0)>fresh));
+  const skip=all.length-list.length;
+  if(!list.length){alert('点検対象がありません（'+skip+'件は廃番として記録済みです）。');return;}
+  if(!confirm('表示できなくなっている画像をまとめて探して、晴れる屋2から取り直します。\n\n'
+    +'点検 '+list.length+'件'+(skip?'（廃番と分かっている '+skip+'件は飛ばします）':'')
+      +'／ およそ '+Math.max(1,Math.round(list.length/130/60))+'分\n'
+    +'点検は画像の中身を落とさないので、見た目より速く終わります。\n'
+    +'そのあと、壊れていたものだけ取り直します（件数は点検のあとに出ます）。\n'
+    +'途中で「中断」を押しても、そこまでは保存されます。\n\n実行しますか？'))return;
+
+  // ── ① 点検 ──
+  _repairAbort=false;
+  _progShow('画像を点検中...'); _progStopBtn(true);
+  _setSyncStatus('syncing','画像点検 0/'+list.length);
+  const broken=[]; let done=0, unknown=0, i=0;
+  const scan=async()=>{
+    while(i<list.length){
+      if(_repairAbort)return;
+      const c=list[i++];
+      let st=null;
+      try{const r=await fetch(c.image,{method:'HEAD',cache:'no-store'});st=r.status;}catch(e){st=null;}
+      if(st===404)broken.push(c);
+      else if(st===null||st>=500)unknown++;   // 通信エラーは「壊れている」と決めつけない
+      done++;
+      if(done%50===0){_progSet(done,list.length,'画像を点検中');
+        _setSyncStatus('syncing','画像点検 '+done+'/'+list.length+'（'+broken.length+'件）');}
+    }
+  };
+  await Promise.all(Array.from({length:40},scan));
+  _progStopBtn(false);
+  if(_repairAbort){
+    _repairAbort=false;
+    _progDone('■ 中断：点検のみ'); _setSyncStatus('synced','中断');
+    alert('中断しました。'+done+'/'+list.length+'件まで点検し、'+broken.length+'件が表示できない状態でした。\n'
+         +'取り直しはしていません。もう一度実行すると、最初から点検し直します。');
+    return;
+  }
+  if(!broken.length){
+    _progDone('✅ 画像はすべて表示できます'); _setSyncStatus('synced','画像OK');
+    alert('点検 '+list.length+'件。表示できない画像はありませんでした。'
+      +(unknown?'\n（'+unknown+'件は通信エラーで確認できませんでした）':''));
+    return;
+  }
+  const mins=Math.max(1,Math.round(broken.length*0.5/3/60));
+  if(!confirm(broken.length+'件が表示できなくなっています。\n'
+    +'（点検 '+list.length+'件中'+(unknown?' ／ '+unknown+'件は確認できず':'')+'）\n\n'
+    +'晴れる屋2から取り直します。およそ '+mins+'分かかります。\n'
+    +'途中で「中断」を押しても、そこまでは保存されます。\n\n取り直しますか？')){
+    _progDone('点検のみ：'+broken.length+'件が表示できません');
+    _setSyncStatus('synced','未修復 '+broken.length+'件');
+    return;
+  }
+
+  // ── ② 取り直し ──
+  _repairAbort=false;
+  _progShow('画像を取り直し中...'); _progStopBtn(true);
+  let fixed=0, gone=0, failed=0, k=0, miss=0;
+  const repair=async c=>{
+    if(_repairAbort)return;
+    // 連続で失敗するのは晴れる屋2(Cloudflare)に弾かれているとき。粘らず全体を休ませる
+    if(miss>=8){miss=0;_progSet(k,broken.length,'混雑のため小休止');await new Promise(s=>setTimeout(s,20000));}
+    let p=null,is404=false;
+    try{
+      const r=await fetch('https://www.hareruya2.com/products/'+c.id.slice(10)+'.json',{cache:'no-store'});
+      if(r.status===404)is404=true;
+      else if(r.ok)p=((await r.json())||{}).product||null;
+    }catch(e){}
+    if(is404){gone++;miss=0;dead[c.id]=Date.now();return;}
+    if(!p){failed++;miss++;return;}            // 一時的な失敗。次に実行したときに拾い直す
+    miss=0;
+    const im=_normImg(((p.images||[])[0]||{}).src||'');
+    if(!im){gone++;dead[c.id]=Date.now();return;}
+    if(im!==c.image){c.image=im;fixed++;_patchCardImg(c);}
+  };
+  await _runPool(broken,async c=>{
+    if(_repairAbort)return;
+    await repair(c); k++;
+    if(k%5===0){_progSet(k,broken.length,'画像を取り直し中');
+      _setSyncStatus('syncing','画像 '+k+'/'+broken.length+'（'+fixed+'件）');}
+    // 途中経過は端末内にだけ保存する（ここで saveDb() を呼ぶと16MBの全体送信が走る）
+    if(k%60===0)_saveLocalOnly();
+  },3);
+  _deadImgSave(dead);
+  _progStopBtn(false);
+  saveDb(); renderAllKeepView();
+  _setSyncStatus('synced','画像 '+fixed+'件');
+  const tail=(gone?'\n'+gone+'件は商品ごと無くなっていて取れませんでした（🃏のまま。1週間は点検を飛ばします）。':'')
+            +(failed?'\n'+failed+'件は通信エラーで取れませんでした。もう一度実行すると、その分から拾い直します。':'');
+  if(_repairAbort){
+    _repairAbort=false;
+    _progDone('■ 中断：画像'+fixed+'件まで直しました');
+    alert('中断しました。'+k+'/'+broken.length+'件まで処理し、画像 '+fixed+'件を直しています（保存済みです）。'+tail);
+    return;
+  }
+  _progDone('✅ 完了：画像'+fixed+'件を直しました');
+  alert('画像を '+fixed+'件 直しました（表示できなかった '+broken.length+'件のうち）。'+tail);
+}
 async function refreshAllOwned(){
   const today=_today();
   // 晴れる屋2から取れるカード全部が対象。
@@ -6090,6 +6205,7 @@ function openPortfolioTrend(){
 }
 (function(){
   const b=document.getElementById('btn-reprice');if(b)b.addEventListener('click',refreshAllOwned);
+  const bf=document.getElementById('btn-fiximg');if(bf)bf.addEventListener('click',fixAllImages);
   const t=document.getElementById('btn-pftrend');if(t)t.addEventListener('click',openPortfolioTrend);
 })();
 /* ========== /資産管理エンジン ========== */
