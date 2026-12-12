@@ -514,9 +514,14 @@ try{ imgFix=JSON.parse(localStorage.getItem(IMG_FIX_KEY)||'{}')||{}; }catch(_){ 
 // 晴れる屋2から商品ごと消えたカードは取り直しても見つからない。
 // そのときは出品している店（BIGWEB・トレトク）の商品画像を代わりに出す
 let SHOPIMG={};
+// 店の画像に切り替えたカード。絞り込みや並べ替えで一覧を作り直すたびに
+// 404 → 取り直し → 読み直し4回（40秒）を繰り返して真っ黒になっていたので、
+// 一度切り替えたものは最初から店の画像で出す（このページを開いている間だけ）
+const IMG_SUB={};
 function useShopImg(el){
-  const s=SHOPIMG[el.dataset.cid||''];
+  const id=el.dataset.cid||'', s=SHOPIMG[id];
   if(!s || el.dataset.shop) return false;
+  IMG_SUB[id]=s;
   el.dataset.shop='1'; el.dataset.try=0; el.dataset.src=s; el.src=s;
   return true;
 }
@@ -567,6 +572,8 @@ function imgRetry(el, fromFix){
     el.dataset.fx='1';
     if(!el.dataset.src) el.dataset.src=el.getAttribute('src')||'';
     if(imgFixQueue(el)) return;
+    // 晴れる屋2で取り直し済みで見つからなかったカード（一覧の作り直し）は、待たずに店の画像へ
+    if(_fxTried.has(el.dataset.cid||'') && !_fxQ.includes(el) && useShopImg(el)) return;
   }
   const n=+(el.dataset.try||0);
   if(!el.dataset.src) el.dataset.src=el.getAttribute('src')||'';
@@ -1188,7 +1195,7 @@ function tile(r){
       +'" target="_blank" rel="noopener" title="'+(r.id?'カードマネージャーでこのカードを見る':'商品ページ')+'">'
     // 読めなかったら時間をおいて読み直し、それでも駄目ならカード名を出す
     // （真っ黒のままだと何のカードか分からない）。imgRetry を参照
-    +(r.img?'<img loading="lazy" src="'+esc(imgFix[r.id]||r.img)+'" alt="" data-nm="'+esc(r.name)+'" '
+    +(r.img?'<img loading="lazy" src="'+esc(imgFix[r.id]||IMG_SUB[r.id]||r.img)+'" alt="" data-nm="'+esc(r.name)+'" '
             +'data-cid="'+esc(r.id||'')+'" onerror="imgRetry(this)">'
           :'<div class="ni">画像なし</div>')
     +'</a>'
