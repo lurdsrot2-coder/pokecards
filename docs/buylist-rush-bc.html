@@ -464,7 +464,7 @@ const TAB={BW:'bigweb'};
 // 「まとめてカートへ」で1回に入れる件数と、対応している店
 // （ユーザースクリプト側 docs/hobbystation-autocart.user.js と同じ店）
 const AUTO_N=50;
-const AUTO_SHOPS=new Set(['HB','FA','CL','TT','BW','FF','MY','TR','OL','CR','TC']);
+const AUTO_SHOPS=new Set(['HB','FA','CL','TT','BW','FF','MY','TR','OL','CR','TC','H2']);
 // キャンプのカートは、URLに並べる方式だと
 //   ・約4,000文字（200件ほど）で 414 になる
 //   ・「カートを作り直す」ので1枚ずつ入れると前のが消える
@@ -1976,7 +1976,7 @@ function memoDraw(){
                         +'<a href="hobbystation-autocart.user.js" target="_blank" '
                         +'style="color:var(--cy)">ユーザースクリプト</a>'
                         +'が入っていないか、古い可能性があります'
-                        +'（オルタ・トレコロはv2.2以降、確認の知らせはv2.4以降）。'
+                        +'（オルタ・トレコロはv2.2以降、確認の知らせはv2.4以降、晴れる屋2はv3.2以降）。'
                         +'Tampermonkeyで入れ直すと直ります。'
                         +'それまでは「店を開く」で1件ずつ入れてください</div>' : '');
                 })() : '');
