@@ -558,7 +558,7 @@ async function imgFixDrain(){
       if(retry){ _fxTried.delete(id); if(++_fxFails>=3){ _fxPause=Date.now()+60000; _fxQ.length=0; } }
       else _fxFails=0;
       // 商品が無くなっていたら店の画像に。それも無ければいつもの読み直しに戻す
-      if(el.isConnected){
+      if(el.isConnected && !el.dataset.shop){
         if(!retry && useShopImg(el)) document.querySelectorAll('img[data-cid="'+id+'"]').forEach(x=>{ if(x!==el) useShopImg(x); });
         else imgRetry(el, true);
       }
@@ -571,7 +571,10 @@ function imgRetry(el, fromFix){
   if(!fromFix && !el.dataset.fx){
     el.dataset.fx='1';
     if(!el.dataset.src) el.dataset.src=el.getAttribute('src')||'';
-    if(imgFixQueue(el)) return;
+    // 晴れる屋2への問い合わせは1枚ずつなので、待つあいだは店の画像を先に出しておく
+    // （晴れる屋2で今の画像が見つかれば、あとでそちらに差し替わる）
+    const q=imgFixQueue(el);
+    if(useShopImg(el) || q) return;
     // 晴れる屋2で取り直し済みで見つからなかったカード（一覧の作り直し）は、待たずに店の画像へ
     if(_fxTried.has(el.dataset.cid||'') && !_fxQ.includes(el) && useShopImg(el)) return;
   }
