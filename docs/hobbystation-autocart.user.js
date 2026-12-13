@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ポケカ買い得リスト：まとめてカート
 // @namespace    https://lurdsrot2-coder.github.io/pokecards/
-// @version      3.3
+// @version      3.4
 // @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2／遊々亭）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
 // @match        https://www.hobbystation-single.jp/pk/product/detail/*
 // @match        https://pokemon-card-fullahead.com/shopdetail/*
@@ -296,15 +296,17 @@
     if(!st.q.length){ sessionStorage.removeItem(KEY); finish(false); return; }
     save(st); show();
     // 店に負担をかけないよう少し間をあける
-    setTimeout(()=>{ if(!stopped) location.href=location.origin+st.q[0].u; }, 800);
+    setTimeout(()=>{ if(!stopped) location.href=location.origin+st.q[0].u; }, GAP[shop]||800);
   }
+  // 遊々亭は短い間隔で開くと 429（アクセスが多すぎ）で弾かれる
+  const GAP={YY:5000};
   // 買い得リストへ1件ごとに知らせる。「入った」と届いたものだけ、リスト側で「入れた」になる
   function tell(msg){
     try{ if(window.opener) window.opener.postMessage({pcAutoCart:Object.assign({shop:shop}, msg)}, '*'); }catch(_){}
   }
   // 動き出したことを先に知らせる。これが届かないと、買い得リスト側は
   // 「スクリプトが入っていない／古い」と判断して確認待ちを戻す
-  tell({hello:1, ver:'3.3'});
+  tell({hello:1, ver:'3.4'});
   // 店で「在庫なし」と確認できたもの。買い得リスト側で「売切」にしてもらう。
   // 価格違い・店違い・押せなかった、は売り切れとは限らないので含めない
   const isSoldOut=res=>typeof res==='string' && /^(状態.の)?在庫なし$/.test(res);
@@ -379,7 +381,8 @@
   // すでにカートに入っている分は足さない
   async function yy(){
     const btn=await waitFor(()=>document.querySelector('.cart_sell_in'), 8000);
-    if(!btn) return '在庫なし';
+    // ボタンが無いのは売り切れとは限らない（店に弾かれた画面など）。売切にはしない
+    if(!btn) return '画面が出ず';
     const val=s=>((btn.parentElement && btn.parentElement.querySelector(s))
                   || document.querySelector(s) || {}).value || '';
     const zt=(document.querySelector('#cart_sell_zaiko_pc')||{}).textContent||'';
@@ -523,6 +526,20 @@
     st.ok++; st.q.shift(); st.wait=0;
     advance();
     return;
+  }
+  // 店に弾かれた画面（429 など）。売り切れではないので、残りは全部「入らなかった」で返して止める
+  {
+    const head=(document.title+' '+(document.body?document.body.innerText.slice(0,400):''));
+    if((document.body?document.body.innerText.length:0)<600
+       && /Too Many Requests|\b429\b|Service Unavailable|\b503\b|Access Denied|Forbidden|\b403\b/i.test(head)){
+      stopped=true;
+      tell({ng:st.q.map(x=>x.u), ngK:st.q.map(x=>x.k).filter(Boolean)});
+      for(const x of st.q) st.ng.push({u:x.u, name:x.u, why:'店に弾かれた（アクセスが多すぎ）'});
+      st.q=[]; sessionStorage.removeItem(KEY);
+      finish(true);
+      msg.prepend('店に弾かれたので止めました（売切にはしていません）。少し時間をおいてから押し直してください。');
+      return;
+    }
   }
   // 商品ページ
   if(NAV) st.wait=0;

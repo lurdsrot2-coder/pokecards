@@ -608,6 +608,14 @@ function writeSoldLocal(o){
 }
 function toRows(d){
   const rows=toRows0(d), sl=readSoldLocal();
+  // 遊々亭のまとめてカート v3.3 は、店に弾かれた画面（429）を「売り切れ」と取り違えていた。
+  // その日に付いた遊々亭の「売切」を一度だけ外す
+  if(!localStorage.getItem('pokecards_soldlocal_yyfix1')){
+    const yy=new Set(rows.filter(r=>r.shop==='YY').map(r=>r.pid));
+    for(const k in sl) if(yy.has(k)) delete sl[k];
+    writeSoldLocal(sl);
+    localStorage.setItem('pokecards_soldlocal_yyfix1','1');
+  }
   for(const r of rows) if(!r.sold && sl[r.pid]){ r.sold=1; r.soldAt=sl[r.pid].d; }
   return rows.concat(mercRows(rows));
 }
@@ -1982,7 +1990,7 @@ function memoDraw(){
                         +'<a href="hobbystation-autocart.user.js" target="_blank" '
                         +'style="color:var(--cy)">ユーザースクリプト</a>'
                         +'が入っていないか、古い可能性があります'
-                        +'（オルタ・トレコロはv2.2以降、確認の知らせはv2.4以降、晴れる屋2はv3.2以降、遊々亭はv3.3以降）。'
+                        +'（オルタ・トレコロはv2.2以降、確認の知らせはv2.4以降、晴れる屋2はv3.2以降、遊々亭はv3.4以降）。'
                         +'Tampermonkeyで入れ直すと直ります。'
                         +'それまでは「店を開く」で1件ずつ入れてください</div>' : '');
                 })() : '');
@@ -2206,6 +2214,7 @@ addEventListener('message', e=>{
       alert('まとめてカートのスクリプトが2つ入っています。1枚のつもりが2枚入ることがあります。'
         +'Tampermonkeyのダッシュボードで「ポケカ買い得リスト：まとめてカート」が2つないか見て、古い方を削除してください。');
     window.__helloAt=now; window.__helloSrc=e.source;
+    window.__autoVer=String(d.ver||'');
     return;
   }
   const pathOf=u=>String(u||'').replace(/^https?:\/\/[^/]+/,'').replace(/[?#].*$/,'').replace(/\/+$/,'');
@@ -2233,7 +2242,9 @@ addEventListener('message', e=>{
       else if(kind==='ng' && pn[x.pid]){
         delete pn[x.pid]; cartDone.delete(x.pid); nNg++; if(byP) ngSet.delete(p);
         // 店で売り切れていた。買い得リストでも「売切」にして、買えるように見せない
-        if(soldK.has(x.pid) || (byP && soldP.has(p))){
+        // 遊々亭は v3.4 より前のスクリプトだと、弾かれた画面を売り切れと取り違える
+        const trustSold = d.shop!=='YY' || parseFloat(window.__autoVer||'0')>=3.4;
+        if(trustSold && (soldK.has(x.pid) || (byP && soldP.has(p)))){
           sl[x.pid]={t:Date.now(), d:today}; nSold++;
         }
       }
