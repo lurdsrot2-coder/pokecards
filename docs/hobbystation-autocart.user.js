@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ポケカ買い得リスト：まとめてカート
 // @namespace    https://lurdsrot2-coder.github.io/pokecards/
-// @version      3.2
-// @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
+// @version      3.3
+// @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2／遊々亭）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
 // @match        https://www.hobbystation-single.jp/pk/product/detail/*
 // @match        https://pokemon-card-fullahead.com/shopdetail/*
 // @match        https://pokemon-card-fullahead.com/shop/basket.html*
@@ -18,6 +18,7 @@
 // @match        https://olta-tcg.com/pokemon/product/detail/*
 // @match        https://torecacamp-pokemon.com/products/*
 // @match        https://www.hareruya2.com/products/*
+// @match        https://yuyu-tei.jp/sell/poc/card/*
 // @match        https://jp.mercari.com/search*
 // @match        https://jp.mercari.com/mypage/favorites*
 // @run-at       document-idle
@@ -200,7 +201,7 @@
     'www.c-labo-online.jp':'CL','www.toretoku.jp':'TT','www.bigweb.co.jp':'BW',
     'www.cardrush-pokemon.jp':'CR',
     'pokemon.fukufukutoreka.com':'FF','myca.dmm.com':'MY','www.torecolo.jp':'TR','olta-tcg.com':'OL',
-    'torecacamp-pokemon.com':'TC','www.hareruya2.com':'H2'};
+    'torecacamp-pokemon.com':'TC','www.hareruya2.com':'H2','yuyu-tei.jp':'YY'};
   const shop=SHOPS[location.hostname];
   if(!shop) return;
   // 同じスクリプトが2つ入っていると、1枚を2回入れてしまう。先に動いた方だけ動く
@@ -270,7 +271,7 @@
     msg.innerHTML='';
     msg.append((byUser?'止めました。':'終わりました。')
       +'入れた '+st.ok+'件 ／ 飛ばした '+st.ng.length+'件 ');
-    const cartUrl={HB:'/cart',FA:'/shop/basket.html',CL:'/cart',TT:'/cart',FF:'/cart',MY:'/cart',TR:'/shop/cart/cart.aspx',OL:'/cart',CR:'/cart',TC:'/cart',H2:'/cart'}[shop];
+    const cartUrl={HB:'/cart',FA:'/shop/basket.html',CL:'/cart',TT:'/cart',FF:'/cart',MY:'/cart',TR:'/shop/cart/cart.aspx',OL:'/cart',CR:'/cart',TC:'/cart',H2:'/cart',YY:'/cart/sell'}[shop];
     if(cartUrl){
       const a=document.createElement('a');
       a.href=cartUrl; a.textContent='カートを見る';
@@ -303,7 +304,7 @@
   }
   // 動き出したことを先に知らせる。これが届かないと、買い得リスト側は
   // 「スクリプトが入っていない／古い」と判断して確認待ちを戻す
-  tell({hello:1, ver:'3.2'});
+  tell({hello:1, ver:'3.3'});
   // 店で「在庫なし」と確認できたもの。買い得リスト側で「売切」にしてもらう。
   // 価格違い・店違い・押せなかった、は売り切れとは限らないので含めない
   const isSoldOut=res=>typeof res==='string' && /^(状態.の)?在庫なし$/.test(res);
@@ -372,6 +373,49 @@
     let j={}; try{ j=await r2.json(); }catch(_){}
     const why=String(j.description||j.message||r2.status).slice(0,40);
     return /sold out|売り切れ|在庫切れ/i.test(why) ? '在庫なし' : 'カートに入らず（'+why+'）';
+  }
+  // 遊々亭。「カートへ」は店のページの中から /api/cart_order_edit に送っているだけなので、
+  // 同じものを同じページから送る（キズありは …/damage のページで kizu=1 になっている）。
+  // すでにカートに入っている分は足さない
+  async function yy(){
+    const btn=await waitFor(()=>document.querySelector('.cart_sell_in'), 8000);
+    if(!btn) return '在庫なし';
+    const val=s=>((btn.parentElement && btn.parentElement.querySelector(s))
+                  || document.querySelector(s) || {}).value || '';
+    const zt=(document.querySelector('#cart_sell_zaiko_pc')||{}).textContent||'';
+    if(/×/.test(zt)) return '在庫なし';
+    const n=Math.max(1,+cur.n||1);
+    // カートの品物には「gid＋弾＋番号＋キズ」をつないだ印（31sv02a104900 など）が入っている。
+    // それで同じ品物を見つけて、数量欄（input.stock）の数を足す
+    const key=val('.cart_gid')+val('.cart_ver')+val('.cart_cid')+(val('.cart_kizu')||'0');
+    let have=0;
+    try{
+      const h=await fetch('/cart/sell',{credentials:'same-origin'}).then(r=>r.text());
+      const d=new DOMParser().parseFromString(h,'text/html');
+      const seen=new Set();
+      for(const x of d.querySelectorAll('input[type=hidden]')){
+        if(x.value!==key) continue;
+        let c=x; for(let k=0;k<8 && c && !c.querySelector('input.stock'); k++) c=c.parentElement;
+        const q=c && c.querySelector('input.stock');
+        if(!q || seen.has(q)) continue;
+        seen.add(q);
+        have+=(+q.value||0);
+      }
+    }catch(_){}
+    if(have>=n) return true;
+    const tok=(document.querySelector('meta[name="csrf-token"]')||{}).content||'';
+    const body=new URLSearchParams({gid:val('.cart_gid'), ver:val('.cart_ver'), cid:val('.cart_cid'),
+      mode:'add', type:'sell', counter:String(n-have), kizu:val('.cart_kizu')||'0',
+      time:new Date().toISOString()});
+    let r;
+    try{
+      r=await fetch('/api/cart_order_edit',{method:'POST',credentials:'same-origin',
+        headers:{'X-CSRF-TOKEN':tok,'X-Requested-With':'XMLHttpRequest',
+                 'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8','Accept':'application/json'},
+        body});
+    }catch(e){ return 'カートに入らず（通信エラー）'; }
+    let j={}; try{ j=await r.json(); }catch(_){}
+    return (r.ok && j.status==='SUCCESS') ? true : 'カートに入らず（'+String(j.status||r.status).slice(0,30)+'）';
   }
   async function ol(){
     // 状態ごとに行が分かれている。リストの状態と価格が同じ行だけ押す
@@ -482,7 +526,7 @@
   }
   // 商品ページ
   if(NAV) st.wait=0;
-  const run={HB:hb,FA:nav,CL:nav,CR:nav,TT:tt,BW:bw,FF:ff,MY:my,TR:tr,OL:ol,TC:tc,H2:tc}[shop];
+  const run={HB:hb,FA:nav,CL:nav,CR:nav,TT:tt,BW:bw,FF:ff,MY:my,TR:tr,OL:ol,TC:tc,H2:tc,YY:yy}[shop];
   (async()=>{
     let res;
     try{ res=await run(); }catch(e){ res='エラー '+(e&&e.message||e); }
