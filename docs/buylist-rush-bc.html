@@ -34,6 +34,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 /* 左端に置いて動かさない操作。文字が変わっても幅が変わらないようにしておく
    （押す場所が毎回ずれると押し間違えるため） */
 .tg.pin{min-width:62px;text-align:center}
+#f-back:disabled{opacity:.35;cursor:default}
 .tg.pin+.tg:not(.pin){margin-left:10px}
 .tg.on.best{background:rgba(0,229,149,.25);border-color:var(--gr);color:#fff}
 .tg.on.few{background:rgba(255,170,60,.28);border-color:#ffaa3c;color:#fff}
@@ -311,6 +312,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 <div class="meta" id="meta">読み込み中…</div>
 <div id="rfz" hidden></div>
 <div class="ctl">
+ <button class="tg pin" id="f-back" disabled title="1つ前の絞り込みに戻ります">↩ 戻る</button>
  <button class="tg pin" id="f-own" title="押すたび 未所持 → 所持 → 解除 と切り替わります">未所持</button>
  <button class="tg pin" id="f-new">新着</button>
  <button class="tg sold pin" id="f-sold">売れた</button>
@@ -1319,7 +1321,69 @@ function qHit(r, q){
   return r.name.toLowerCase().includes(q) || (r.set||'').toLowerCase().includes(q)
     || (r.mt||'').toLowerCase().includes(q) || (r.rar||'').toLowerCase()===q;
 }
+// ── 1つ前の絞り込みに戻る ──
+// 絞り込みが変わるたびに、変わる前の状態を積んでおく。
+// 価格・カード名の入力は1文字ごとに変わるので、続けて打っているあいだは1回にまとめる
+const stHist=[]; let stLast=null, stLastT=0, stRestoring=false, stTyping=false;
+function stSnap(){
+  const o={};
+  for(const k in st) o[k]= st[k] instanceof Set ? [...st[k]].sort() : st[k];
+  delete o.card;          // 「他の出品」は別の戻り方（backTo）がある
+  return JSON.stringify(o);
+}
+function stRecord(){
+  if(st.card) return;
+  const s=stSnap(), now=Date.now();
+  if(s===stLast) return;
+  if(stLast && !stRestoring){
+    const a=JSON.parse(stLast), b=JSON.parse(s);
+    const typing=Object.keys(b).every(k=>['q','lo','hi'].includes(k)
+                   || JSON.stringify(a[k])===JSON.stringify(b[k]));
+    // 打ち続けているあいだ（前の変化も入力で、1.5秒以内）だけまとめる
+    if(!(typing && stTyping && now-stLastT<1500)){ stHist.push(stLast); if(stHist.length>60) stHist.shift(); }
+    stTyping=typing;
+  }
+  stLast=s; stLastT=now;
+  const bb=document.getElementById('f-back'); if(bb) bb.disabled=!stHist.length;
+}
+function stBack(){
+  const s=stHist.pop();
+  if(!s){ toast('これより前はありません'); return; }
+  const o=JSON.parse(s);
+  for(const k in o){
+    if(st[k] instanceof Set){ st[k].clear(); o[k].forEach(v=>st[k].add(v)); }
+    else st[k]=o[k];
+  }
+  st.card=''; memoPrev=null; backTo=null;
+  // ボタンや入力欄を st に合わせ直す
+  const tog=(id,on)=>{ const e=document.getElementById(id); if(e) e.classList.toggle('on',!!on); };
+  tog('f-cheap',st.cheap); tog('f-fav',st.fav); tog('f-likes',st.likes); tog('f-words',st.words);
+  const fp=document.getElementById('f-p1'); fp.classList.toggle('on',!!st.p1);
+  fp.textContent = st.p1===2 ? '＋1してない' : '＋1したもの';
+  const ff=document.getElementById('f-few'); ff.classList.toggle('on',!!st.few);
+  ff.textContent = st.few===1 ? '残り1枚' : '残り2枚以下';
+  const fb=document.getElementById('f-best'); fb.classList.toggle('on',!!st.best);
+  fb.textContent = st.best===2 ? '最最安' : '最安値';
+  tog('f-new',st.flag==='new'); tog('f-sold',st.flag==='sold');
+  document.querySelectorAll('.tg[data-c]').forEach(x=>x.classList.toggle('on', st.cond===x.dataset.c));
+  shopBtnSync(); ownSync();
+  document.getElementById('f-min').value=String(st.min||0);
+  document.getElementById('f-sort').value=st.sort;
+  document.getElementById('f-lo').value = st.lo==null ? '' : st.lo;
+  document.getElementById('f-hi').value = st.hi==null ? '' : st.hi;
+  document.getElementById('q').value = st.q||'';
+  memoSelFill();
+  if(!st.memo && !st.likes && !st.words) document.getElementById('focus').classList.remove('on');
+  serSync(); renderTags();
+  stRestoring=true;
+  try{ apply(); } finally{ stRestoring=false; }
+  stLast=stSnap(); stTyping=false;
+  document.getElementById('f-back').disabled=!stHist.length;
+  scrollTo(0,0);
+}
+document.getElementById('f-back').onclick=stBack;
 function apply(){
+  stRecord();
   const q=st.q;
   if(st.card){
     // 同じカードの他店の値段を見るためのモード。ほかの条件は全部外す
