@@ -35,6 +35,11 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
    （押す場所が毎回ずれると押し間違えるため） */
 .tg.pin{min-width:62px;text-align:center}
 #f-back:disabled{opacity:.35;cursor:default}
+/* メルカリは別の画面。お店の一覧には混ぜない */
+body:not(.mcmode) .mconly{display:none}
+body.mcmode .shoponly,body.mcmode .tg[data-s]{display:none}
+#f-mc{background:rgba(255,79,80,.16);border-color:#ff4f50}
+body.mcmode header{box-shadow:inset 0 3px 0 #ff4f50}
 .tg.pin+.tg:not(.pin){margin-left:10px}
 .tg.on.best{background:rgba(0,229,149,.25);border-color:var(--gr);color:#fff}
 .tg.on.few{background:rgba(255,170,60,.28);border-color:#ffaa3c;color:#fff}
@@ -313,16 +318,17 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 <div id="rfz" hidden></div>
 <div class="ctl">
  <button class="tg pin" id="f-back" disabled title="1つ前の絞り込みに戻ります">↩ 戻る</button>
+ <button class="tg pin" id="f-mc" title="メルカリの出品だけの画面に切り替えます（お店の一覧には混ぜません）">メルカリの画面へ</button>
  <button class="tg pin" id="f-own" title="押すたび 未所持 → 所持 → 解除 と切り替わります">未所持</button>
  <button class="tg pin" id="f-new">新着</button>
  <button class="tg sold pin" id="f-sold">売れた</button>
  <button class="tg" id="f-cheap">割安のみ</button>
- <button class="tg best" id="f-best" title="同じカードで一番安い出品だけ出します">最安値</button>
- <button class="tg few" id="f-few" title="残りわずかな出品だけ出します（枚数が分かる店のみ）">残り2枚以下</button>
+ <button class="tg best shoponly" id="f-best" title="同じカードで一番安い出品だけ出します">最安値</button>
+ <button class="tg few shoponly" id="f-few" title="残りわずかな出品だけ出します（枚数が分かる店のみ）">残り2枚以下</button>
  <button class="tg fav" id="f-fav" title="アプリで★を付けたカードの出品だけ出します">★お気に入り</button>
- <button class="tg MC" id="f-words" title="登録したことば（例：EBB ミラー ファイヤー）でメルカリを検索して、販売中の出品を並べます。押すたびに1つずつ検索します">🔎 メルカリ検索リスト</button>
- <button class="tg MC" id="f-likes" title="メルカリで いいね！した商品のうち、まだ売れていないものを並べます。初回と、6時間たったときはメルカリのいいね！一覧を読みに行きます">♡ メルカリのいいね</button>
- <button class="tg MC" id="f-mcnext" title="★を付けたカードを、まだ調べていない順（未所持・高い順）に1件ずつメルカリで検索します。押すたびに次のカード">🔍 ★をメルカリで</button>
+ <button class="tg MC mconly" id="f-words" title="登録したことば（例：EBB ミラー ファイヤー）でメルカリを検索して、販売中の出品を並べます。押すたびに1つずつ検索します">🔎 メルカリ検索リスト</button>
+ <button class="tg MC mconly" id="f-likes" title="メルカリで いいね！した商品のうち、まだ売れていないものを並べます。初回と、6時間たったときはメルカリのいいね！一覧を読みに行きます">♡ メルカリのいいね</button>
+ <button class="tg MC mconly" id="f-mcnext" title="★を付けたカードを、まだ調べていない順（未所持・高い順）に1件ずつメルカリで検索します。押すたびに次のカード">🔍 ★をメルカリで</button>
  <button class="tg p1" id="f-p1" title="＋1したものだけ出します（買うものの調整用）。もう一度押すと「＋1してない」になります">＋1したもの</button>
  <select id="f-memo" title="メモに＋1したカードを、店ごとに一覧に出します"><option value="">🛒 メモのカード ▾</option></select>
  <button class="tg p1all" id="f-p1all" title="いま出ているものを、まとめて＋1します">まとめて＋1</button>
@@ -343,7 +349,6 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
  <button class="tg HB" data-s="HB">ホビステ</button>
  <button class="tg CL" data-s="CL">カードラボ</button>
  <button class="tg H2" data-s="H2" title="晴れる屋2の傷有り（グレード 状態A〜D の商品）">晴れる屋2</button>
- <button class="tg MC" data-s="MC" title="「メルカリで探す」で読み取った出品。売り切れは「売れた」で見られます">メルカリ</button>
  <button class="tg" data-c="A">A</button>
  <button class="tg" data-c="B">B</button>
  <button class="tg" data-c="C">C</button>
@@ -351,7 +356,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
  <button class="serbtn" id="f-ser">シリーズ ▾</button>
  <button class="serbtn" id="f-set">タイトル ▾</button>
  <button class="serbtn" id="f-rar">レアリティ ▾</button>
- <button class="serbtn" id="f-mall">マイカの店 ▾</button>
+ <button class="serbtn shoponly" id="f-mall">マイカの店 ▾</button>
  <button class="serbtn" id="f-ill">イラストレーター ▾</button>
  <button class="serbtn" id="f-poke">ポケモン ▾</button>
 
@@ -458,7 +463,9 @@ syncDone();
 let rows=[], view=[], shown=0,
     st={cheap:0,best:0,few:0,fav:0,p1:0,flag:'',cond:'',shop:'',own:'',ser:new Set(),rar:new Set(),tag:new Set(),
         mall:new Set(),ill:new Set(),poke:new Set(),set:new Set(),
-        lo:null,hi:null,min:0,q:'',sort:'ratio',card:''};
+        lo:null,hi:null,min:0,q:'',sort:'ratio',card:'',
+        // 1＝メルカリの画面。…#mercari で開くとはじめからこの画面
+        mc:/^#mercari/.test(location.hash)?1:0};
 // この店だけは毎回同じタブで開く。BIGWEBはタブごとにカートが分かれるので、
 // 新しいタブで開くと1枚ずつ別のカートに入ってしまう。
 // （window.open に noopener を付けると名前が無視されて新しいタブになるので付けない）
@@ -626,6 +633,9 @@ function toRows(d){
 // それをカードごとに覚えておき、店の出品と同じ形の行（店=MC）にして並べる。
 // メルカリへのアクセスは、ボタンを押したときの検索1回だけ（自動では検索しない）
 const MCKEY='pokecards_mercari', MC_MS=30*24*3600*1000, MC_AGAIN=3*24*3600*1000;
+// メルカリの検索結果は、調べた時点で販売中だっただけ。そのあと売れても分からないので、
+// 3日たった結果は並べない（もう一度検索すれば出る）
+const MC_SHOW=3*24*3600*1000;
 const MC_EX='PSA 鑑定 BGS ARS まとめ 英語 海外';
 let mcWait=null;
 let MCAT=new Map();     // カードid → 最後にメルカリを調べた時刻（0件だったカードも含む）
@@ -666,6 +676,7 @@ function mcRows(base){
   for(const id of ids){
     const c=cardInfo(id, base, fc);
     if(!c) continue;
+    if(Date.now()-mc[id].t>MC_SHOW) continue;
     const ds=ymd(mc[id].t), want=mcKey(mcName(c.name));
     for(const it of mc[id].items){
       // メルカリの検索はことばを全部は守らない（「ブラッキー 068/092」でジバコイルが出る）。
@@ -797,7 +808,7 @@ function writeWords(ws){
 }
 function wordRows(base, ix){
   const out=[];
-  for(const w of readWords()) for(const it of (w.items||[])) if(!it.s)
+  for(const w of readWords()) if(Date.now()-(w.t||0)<=MC_SHOW) for(const it of (w.items||[])) if(!it.s)
     out.push(Object.assign(mcItemRow(it, ix, w.t), {wq:w.q}));
   return out;
 }
@@ -838,6 +849,7 @@ function wordsDraw(){
 function wordsSet(q){
   st.words=q||''; st.card='';
   if(st.words){
+    mcMode(1, true);
     st.likes=0; document.getElementById('f-likes').classList.remove('on');
     memoShopFilter(''); st.memo=''; const fm=document.getElementById('f-memo'); fm.value=''; fm.classList.remove('on');
   }else document.getElementById('focus').classList.remove('on');
@@ -1019,6 +1031,7 @@ addEventListener('message', e=>{
   rows=rows.filter(r=>r.shop!=='MC');
   rows=rows.concat(mercRows(rows));
   indexCards();
+  mcMode(1, true);
   st.likes=1; memoShopFilter(''); st.memo=''; st.card=''; st.words=''; document.getElementById('f-words').classList.remove('on');
   const fm=document.getElementById('f-memo'); if(fm){ fm.value=''; fm.classList.remove('on'); }
   document.getElementById('f-likes').classList.add('on');
@@ -1102,6 +1115,7 @@ addEventListener('message', e=>{
   for(const el of document.querySelectorAll('.mcs')) if(el.dataset.mcs===d.id) el.innerHTML=mcSummary(d.id);
   // 押した人は結果を見たいので、そのカードの出品（店＋メルカリ）をそのまま開く。
   // 「解除」で元の位置に戻れる
+  mcMode(1, true);
   focusCard(d.id);
   const got=(byCard.get(d.id)||[]).filter(x=>x.shop==='MC');
   const on=got.filter(x=>!x.sold), c=cardInfo(d.id);
@@ -1178,6 +1192,10 @@ function sinceText(r){
                                   : v.slice(0,4)+'/'+(+v.slice(5,7))+'/'+(+v.slice(8,10)));
   const days=v=>Math.floor((Date.now()-Date.parse(v+'T00:00:00'))/86400000);
   const howlong=d=>d<30?d+'日前':d<365?Math.round(d/30)+'か月前':(d/365).toFixed(1)+'年前';
+  // メルカリは「いつ確かめたか」。古いほど売れている見込みが高い
+  if(r.shop==='MC' && r.mcAt)
+    return {cls:Date.now()-r.mcAt>86400000?'old':'', txt:'確認 '+agoText(r.mcAt),
+            tip:'メルカリで最後に確かめた時刻。そのあとに売れていることがあります'};
   if(r.lst){
     const d=days(r.lst);
     // 出たばかりのものを目で拾えるように、2週間以内は日数で出す
@@ -1206,7 +1224,7 @@ function tile(r){
   const pc=Math.round(r.ratio*100);
   const shopName=SHOP[r.shop]||'ラッシュ';
   const lkCls=r.shop==='TC'?'t':r.shop==='TT'?'k':r.shop==='FF'?'f':r.shop==='MC'?'m':'c';
-  const others=(byCard.get(r.id)||[]).filter(x=>x!==r && !x.sold);
+  const others=(byCard.get(r.id)||[]).filter(x=>x!==r && !x.sold && inMode(x));
   const cru=r.url;
   return '<div class="card'+(r.sold?' gone':'')+'">'
     // 画像はアプリ側（そのカードだけを出した状態）へ。店へは下のボタンから
@@ -1269,7 +1287,7 @@ function tile(r){
        +'相場との差が版違いのこともあります。リンク先で現物を確かめてください">⚠ 版 未確認</div>':'')
     +(others.length?'<div class="alt" data-card="'+esc(r.id)+'">他の出品 '+others.length+'件 '
         +'<b>'+yen(Math.min.apply(null,others.map(x=>x.cr)))+'〜</b></div>':'')
-    +((r.fav || r.shop==='MC') && r.id
+    +(st.mc && r.id
        ? '<div class="mcs" data-mcs="'+esc(r.id)+'">'+mcSummary(r.id)+'</div>' : '')
     +'<div class="act">'
       +(r.sold?'':'<button class="cart" data-cart="'+esc(r.pid)+'">'
@@ -1293,9 +1311,12 @@ function draw(){           // 一度に全部作ると重いので、スクロ�
 }
 // いまの絞り込みを通るか。except を渡すと、その条件だけ見ない。
 // 店は呼ぶ側で見る（店ごとの件数を数えてから絞るため）
+// いまの画面の行か。お店の画面にメルカリは出さない（逆も）
+function inMode(r){ return (r.shop==='MC')===!!st.mc; }
 function passes(r, except){
   const q=st.q;
-  return (!st.cheap || r.cheap)
+  return inMode(r)
+    && (!st.cheap || r.cheap)
     && (!st.best || isBest(r))
     && (!st.few || (r.stock>0 && r.stock<=st.few))
     && (!st.fav || r.fav)
@@ -1366,7 +1387,7 @@ function stBack(){
   fb.textContent = st.best===2 ? '最最安' : '最安値';
   tog('f-new',st.flag==='new'); tog('f-sold',st.flag==='sold');
   document.querySelectorAll('.tg[data-c]').forEach(x=>x.classList.toggle('on', st.cond===x.dataset.c));
-  shopBtnSync(); ownSync();
+  shopBtnSync(); ownSync(); mcSync();
   document.getElementById('f-min').value=String(st.min||0);
   document.getElementById('f-sort').value=st.sort;
   document.getElementById('f-lo').value = st.lo==null ? '' : st.lo;
@@ -1382,12 +1403,45 @@ function stBack(){
   scrollTo(0,0);
 }
 document.getElementById('f-back').onclick=stBack;
+// ── メルカリの画面 ⇄ お店の画面 ──
+function mcSync(){
+  document.body.classList.toggle('mcmode', !!st.mc);
+  const b=document.getElementById('f-mc');
+  b.textContent=st.mc?'← お店の一覧へ':'メルカリの画面へ';
+  b.title=st.mc?'お店の在庫の一覧に戻ります':'メルカリの出品だけの画面に切り替えます（お店の一覧には混ぜません）';
+  document.getElementById('home').textContent=st.mc?'メルカリの出品':'ポケカ 買い得リスト';
+  document.title=st.mc?'メルカリの出品':'ポケカ 買い得リスト';
+  // ブックマークできるように、メルカリの画面は #mercari を付ける
+  try{ history.replaceState(null,'',location.pathname+location.search+(st.mc?'#mercari':'')); }catch(_){}
+}
+function mcMode(on, quiet){
+  on=on?1:0;
+  if(st.mc===on){ mcSync(); return; }
+  st.mc=on; st.card=''; backTo=null; st.shop=''; shopBtnSync();
+  if(!on){
+    st.likes=0; st.words='';
+    document.getElementById('f-likes').classList.remove('on');
+    document.getElementById('f-words').classList.remove('on');
+    document.getElementById('wpanel').classList.remove('open');
+  }else{
+    memoShopFilter(''); st.memo=''; const fm=document.getElementById('f-memo'); fm.value=''; fm.classList.remove('on');
+    st.best=0; st.few=0;
+    document.getElementById('f-best').classList.remove('on');
+    document.getElementById('f-few').classList.remove('on');
+    if(!CATALOG) loadCatalog();
+  }
+  document.getElementById('focus').classList.remove('on');
+  mcSync();
+  if(!quiet){ apply(); scrollTo(0,0); }
+}
+document.getElementById('f-mc').onclick=()=>mcMode(!st.mc);
+mcSync();
 function apply(){
   stRecord();
   const q=st.q;
   if(st.card){
     // 同じカードの他店の値段を見るためのモード。ほかの条件は全部外す
-    view=rows.filter(r=>r.id===st.card);
+    view=rows.filter(r=>r.id===st.card && inMode(r));
     shopCounts(view.reduce((a,r)=>(a[r.shop]=(a[r.shop]||0)+1,a),{}));
     // 今買えるものを先に。売り切れは値段が過去のものなので後ろへ
     view.sort((a,b)=>(a.sold-b.sold)||(a.cr-b.cr));
@@ -1411,6 +1465,10 @@ function apply(){
   sortView();
   grid.innerHTML=''; shown=0; draw();
   document.getElementById('hit').textContent=view.length.toLocaleString()+'件';
+  if(st.mc && !view.length)
+    grid.innerHTML='<div id="mcempty" style="grid-column:1/-1;padding:24px 6px;color:var(--sub);font-size:13px;line-height:1.8">'
+      +'いま並べられるメルカリの出品はありません。<br>上の「🔍 ★をメルカリで」「🔎 メルカリ検索リスト」「♡ メルカリのいいね」を押すと、'
+      +'メルカリを開いて販売中の出品を読み取ります（3日たった結果は売れているかもしれないので並べません）。</div>';
 }
 // 並び替え（ふつうの一覧・メモ・いいね！ 共通）。
 // 差額・相場は大きい順、比率・店の価格・名前は小さい順が既定
@@ -1717,7 +1775,7 @@ document.getElementById('home').onclick=resetAll;
 const FAVKEY='pokecards_favseen';
 function favNews(){
   const el=document.getElementById('favnews');
-  const now=rows.filter(r=>r.fav && !r.sold);
+  const now=rows.filter(r=>r.fav && !r.sold && r.shop!=='MC');
   if(!now.length){ el.style.display='none'; return; }
   let seen=[];
   try{ seen=JSON.parse(localStorage.getItem(FAVKEY)||'[]'); }catch(_){ seen=[]; }
