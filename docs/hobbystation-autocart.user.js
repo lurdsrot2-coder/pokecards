@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ポケカ買い得リスト：まとめてカート
 // @namespace    https://lurdsrot2-coder.github.io/pokecards/
-// @version      3.4
+// @version      3.5
 // @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2／遊々亭）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
 // @match        https://www.hobbystation-single.jp/pk/product/detail/*
 // @match        https://pokemon-card-fullahead.com/shopdetail/*
@@ -456,15 +456,26 @@
   }
   async function my(){
     // 店を取り違えないよう、ボタンの近くに店名が出ているものだけ押す
-    const b=await waitFor(()=>[...document.querySelectorAll('button')].find(e=>{
-      if(!/カートに追加/.test(e.innerText) || e.offsetParent===null || e.disabled) return false;
+    const near=e=>{
       if(!cur.m) return true;
       let p=e; for(let i=0;i<8&&p;i++,p=p.parentElement) if(p.innerText && p.innerText.includes(cur.m)) return true;
       return false;
-    }), 10000);
+    };
+    const btns=re=>[...document.querySelectorAll('button')].filter(e=>
+      re.test(e.innerText) && e.offsetParent!==null && !e.disabled && near(e));
+    // カートに入ると、その出品のボタンは「カートへ移動」に変わる
+    // 画面は先に「カートに追加」で描かれ、あとからカートの中身を読んで「カートへ移動」に
+    // 描き直される。描き直しの前に押すと空振りする（入れたのに失敗扱いになっていた）ので少し待つ
+    if(!await waitFor(()=>btns(/カートに追加|カートへ移動/)[0], 10000)) return '在庫なし／店違い';
+    await sleep(1500);
+    const b=btns(/カートに追加/)[0]||btns(/カートへ移動/)[0];
     if(!b) return '在庫なし／店違い';
+    if(/カートへ移動/.test(b.innerText)) return true;      // もう入っている（前に押したぶん）
+    const moved=btns(/カートへ移動/).length;
     b.click();
-    return waitText(/カートに追加しました/,15000);
+    // 「カートに追加しました」は数秒で消えるので、ボタンが「カートへ移動」に変わったことでも確かめる
+    return (await waitFor(()=>/カートに追加しました/.test(document.body.innerText)
+                              || btns(/カートへ移動/).length>moved, 15000)) ? true : 'カートに入らず';
   }
   async function tt(){
     // 状態（A／B）ごとに枚数を選ぶ。リストの状態と同じ欄で1枚にする
