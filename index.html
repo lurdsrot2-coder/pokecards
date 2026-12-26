@@ -1883,7 +1883,32 @@ fetch('docs/banners/index.json').then(r=>r.ok?r.json():null).then(j=>{
 }).catch(()=>{});
 function _bannerRate(set){
   const own=set.filter(c=>c.owned>0).length;
-  return `${own} / ${set.length}種　${Math.floor(own/set.length*100)}%`;
+  const pct=own>=set.length?100:Math.min(99,Math.round(own/set.length*100));   // タイトル一覧の％と同じ数え方
+  return `${own} / ${set.length}種　${pct}%`;
+}
+// 看板カードの最新画像。一覧を開くと何枚も同時に頼まれるので、同時3件までにして、弾かれたら待ってやり直す。
+// 同じカードは1回だけ取って、バナー・一覧・ミラー版で使い回す
+const _banSrc=new Map(), _banWait=[];
+let _banRun=0;
+function _bannerLatest(id){
+  if(_banSrc.has(id)) return _banSrc.get(id);
+  const p=(async()=>{
+    if(_banRun>=3) await new Promise(r=>_banWait.push(r)); else _banRun++;
+    try{
+      for(let i=0;i<4;i++){
+        if(i) await new Promise(r=>setTimeout(r,1500*i));
+        try{
+          const r=await fetch('https://www.hareruya2.com/products/'+id.slice(10)+'.json',{cache:'no-store'});
+          if(r.ok) return _normImg((((await r.json()).product.images||[])[0]||{}).src||'');
+          if(r.status===404) return '';
+        }catch(e){}
+      }
+      _banSrc.delete(id);                    // 弾かれ続けたときは覚えず、次に開いたときにまた試す
+      return '';
+    }finally{ const w=_banWait.shift(); if(w) w(); else _banRun--; }
+  })();
+  _banSrc.set(id,p);
+  return p;
 }
 // 看板カードの画像が切れていたら、同じカードの最新画像を晴れる屋2から取って見せる（表示だけ。保存はしない）。
 // それも無ければ次の候補に替え、全部だめなら枠ごと消す
@@ -1891,11 +1916,8 @@ async function _bannerNext(im){
   const btn=im.parentNode, id=btn.dataset.id;
   if(btn.dataset.tried!==id && id.startsWith('hareruya2-')){
     btn.dataset.tried=id;
-    try{
-      const r=await fetch('https://www.hareruya2.com/products/'+id.slice(10)+'.json',{cache:'no-store'});
-      const src=r.ok&&_normImg((((await r.json()).product.images||[])[0]||{}).src||'');
-      if(src){ im.src=_thumb(src,320); return; }
-    }catch(e){}
+    const src=await _bannerLatest(id);
+    if(src){ im.src=_thumb(src,320); return; }
   }
   const ids=(btn.dataset.next||'').split(',').filter(Boolean);
   const c=ids.length&&getCard(ids.shift());
