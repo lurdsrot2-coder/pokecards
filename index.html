@@ -238,6 +238,12 @@ body.progging #grid{padding-bottom:64px}
 #btn-clr-filter:hover{background:rgba(255,80,0,.25);border-color:rgba(255,160,50,.9);color:#fff}
 
 /* ── Card Grid ── */
+/* パックのバナー（タイトルで絞ったとき一覧の先頭に出す） */
+.pkb{grid-column:1/-1;position:relative;aspect-ratio:4/1;max-height:240px;width:100%;max-width:960px;margin:0 auto;border-radius:8px;overflow:hidden;background:var(--bg-c2);container-type:inline-size}
+.pkb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pkb .pkb-c{position:absolute;right:7%;top:5%;height:90%;aspect-ratio:63/88;padding:0;border:0;background:none;cursor:pointer;transform:rotate(5deg);filter:drop-shadow(0 4px 10px rgba(0,0,0,.6))}
+.pkb .pkb-c img{width:100%;height:100%;object-fit:contain;border-radius:4%;display:block}
+.pkb .pkb-r{position:absolute;left:5%;bottom:7%;color:#fff;font-weight:700;font-size:clamp(10px,2.4cqw,20px);text-shadow:0 1px 3px #000;letter-spacing:.5px}
 #grid{flex:1;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;align-content:start}
 .empty{display:flex;align-items:center;justify-content:center;min-height:300px;grid-column:1/-1}
 .emsg{color:var(--sub);text-align:center;font-size:14px}
@@ -1846,6 +1852,40 @@ function _attachGridObserver(cards){
 // opt.keepSet=true: 絞り込みをやり直さず、いま並んでいるカードをそのまま描き直す。
 // WANTで絞って＋1していくとき、裏の同期で「もう所持した」カードが消えて並びがずれ、
 // 隣を押してしまう事故が起きるため、裏からの再描画では並びを固定する。
+// ── パックのバナー ──
+// docs/banners/index.json に載っている弾だけ出す。作るのは make_banner.py
+let _banners=null;
+fetch('docs/banners/index.json').then(r=>r.ok?r.json():null).then(j=>{
+  if(!j) return;
+  _banners=new Map(Object.entries(j).map(([id,v])=>[v.setName,{id,...v}]));
+  if(!fs.title||!_viewIds) return;           // 先に一覧が出ていたら、バナーだけ足す
+  const g=document.getElementById('grid');
+  if(g.querySelector('.ci')&&!g.querySelector('.pkb')) g.insertAdjacentHTML('afterbegin',_bannerHTML());
+}).catch(()=>{});
+function _bannerRate(set){
+  const own=set.filter(c=>c.owned>0).length;
+  return `${own} / ${set.length}種　${Math.floor(own/set.length*100)}%`;
+}
+// 看板カードの画像が切れていたら、次の候補に替える。全部だめなら枠ごと消す
+function _bannerNext(im){
+  const btn=im.parentNode, ids=(btn.dataset.next||'').split(',').filter(Boolean);
+  const c=ids.length&&getCard(ids.shift());
+  if(!c){ btn.remove(); return; }
+  btn.dataset.next=ids.join(','); btn.dataset.id=c.id; btn.title=im.alt=c.name||'';
+  im.src=_thumb(c.customImage||c.image,320);
+}
+function _bannerHTML(){
+  const b=_banners&&fs.title&&_banners.get(fs.title);
+  if(!b) return '';
+  const set=db.cards.filter(c=>c.setName===b.setName&&!c.hidden);
+  const ks=(b.cards||[]).map(n=>set.find(c=>c.cardNumber===n)).filter(c=>c&&(c.customImage||c.image));
+  const k=ks[0];
+  const src=k&&(k.customImage||k.image);
+  return `<div class="pkb"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
+    +(src?`<button class="pkb-c" data-act="bannercard" data-id="${esc(k.id)}" data-next="${esc(ks.slice(1).map(c=>c.id).join(','))}" title="${esc(k.name)}"><img src="${esc(_thumb(src,320))}" alt="${esc(k.name)}" onerror="_bannerNext(this)"></button>`:'')
+    +(set.length?`<div class="pkb-r">${_bannerRate(set)}</div>`:'')
+    +`</div>`;
+}
 function renderCards(opt){
   const keepSet=!!(opt&&opt.keepSet&&_viewIds);
   if(!keepSet){ _updateClrFilterBtn(); _recordFs(); renderRarity(); }
@@ -1872,7 +1912,7 @@ function renderCards(opt){
     return;
   }
   _gridLimit=Math.max(_gridStep(),Math.min(_keepLimit||0,cards.length));
-  g.innerHTML=cards.slice(0,_gridLimit).map(cardHTML).join('')
+  g.innerHTML=_bannerHTML()+cards.slice(0,_gridLimit).map(cardHTML).join('')
     +(cards.length>_gridLimit?'<div id="grid-sentinel" style="grid-column:1/-1;height:1px"></div>':'');
   _lazyImgs();
   _attachGridObserver(cards);
@@ -2071,6 +2111,7 @@ function patchOwnedEl(c){
   if(!ci)return;
   ci.querySelector('.cown').textContent=c.owned||0;
   ci.classList.toggle('owned',c.owned>0);
+  const r=document.querySelector('.pkb-r'); if(r) r.textContent=_bannerRate(db.cards.filter(x=>x.setName===fs.title&&!x.hidden));
 }
 
 document.getElementById('grid').addEventListener('click',e=>{
@@ -2095,6 +2136,7 @@ document.getElementById('grid').addEventListener('click',e=>{
   if(btn){
     e.stopPropagation();
     const c=getCard(btn.dataset.id);if(!c)return;
+    if(btn.dataset.act==='bannercard'){ openEdit(c.id); return; }
     if(btn.dataset.act==='namefilter'){
       // カード名タップ: 同名カードを全部（セットを問わず）並べる。所持済みが一目で分かる
       fs.cardTypes=new Set();fs.series=new Set();fs.title='';fs.ownership='all';
