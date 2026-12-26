@@ -34,6 +34,9 @@ NOWIN = 0x08000000 if os.name == 'nt' else 0
 OUT = os.path.join(HERE, 'docs', 'buylist-rush-bc.json')
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36')
+# ブラウザのふりをせず、ツールとして名乗る（トレコロは古いChromeの名乗りを
+# メンテナンス中ページで弾くが、正直に名乗れば普通に読める）
+UA_TOOL = 'pokecards-buylist/1.0'
 
 ITEM = re.compile(r'<li class="list_item_cell list_item_(\d+)\s*".*?(?=<li class="list_item_cell|</ul>)', re.S)
 ALT_IMG = re.compile(r'<img[^>]+alt="([^"]*)"')
@@ -85,12 +88,13 @@ def _trim_log():
 
 
 # ── 1. 収集 ───────────────────────────────────────────
-def fetch(url, tries=4, enc='utf-8', cookie=''):
+def fetch(url, tries=4, enc='utf-8', cookie='', ua=None):
     """enc: 文字コード。makeshopの店は EUC-JP で返すものがある
-    cookie: 門番ページを通すために付ける（ホビーステーション）"""
+    cookie: 門番ページを通すために付ける（ホビーステーション）
+    ua: 名乗り。ブラウザのふりをすると弾く店があるので、そこはツール名をそのまま名乗る"""
     for i in range(tries):
         try:
-            hd = {'User-Agent': UA, 'Accept': 'text/html', 'Accept-Language': 'ja,en;q=0.8'}
+            hd = {'User-Agent': ua or UA, 'Accept': 'text/html', 'Accept-Language': 'ja,en;q=0.8'}
             if cookie:
                 hd['Cookie'] = cookie
             r = urllib.request.Request(url, headers=hd)
@@ -131,7 +135,13 @@ def cr_scrape():
     items = {}
     miss = 0
     for kw in ('状態B', '状態C', '状態D'):
-        for order in ('asc', 'desc'):
+        # 状態Bは2万件を超えていて、安い順・高い順の1万件ずつでは真ん中の値段帯
+        # （¥190〜¥380 あたり）が抜ける。両方とも100ページまで行ったら、
+        # 並べ方を変えてもう2回取って穴を埋める（価格で絞る検索は無い）
+        orders = ['asc', 'desc']
+        full = 0
+        while orders:
+            order = orders.pop(0)
             for page in range(1, 101):
                 h = fetch(page_url(kw, order, page))
                 if not h:
@@ -151,6 +161,46 @@ def cr_scrape():
                 if page >= last or not got:
                     break
                 time.sleep(.5)
+            if order in ('asc', 'desc') and page >= 100:
+                full += 1
+        if full == 2:
+            # 両方とも上限まで行った＝真ん中が抜けている。
+            # キーワードを重ねるとAND検索になるので「状態B 190」のようにカード番号の分母
+            # （{173/190} の 190、{DPBP#311} の DPBP、{旧裏}）で分けて、
+            # 1万件の上限に当たらない大きさにしてから全部読む。
+            # レアリティ（【-】【★】）で分けるのは、記号が検索に効かず全件が返るので使えない
+            rars = collections.Counter()
+            for it in items.values():
+                if kw in it['alt']:
+                    for r in re.findall(r'\{([^}]+)\}', it['alt'])[-1:]:
+                        r = r.split('/')[-1] if '/' in r else re.split(r'[#\d]', r)[0]
+                        r = r.strip()
+                        if len(r) >= 2:
+                            rars[r] += 1
+            before = len(items)
+            for rar in [r for r, _ in rars.most_common()]:
+                sub = '%s %s' % (kw, rar)
+                for order in ('asc', 'desc'):
+                    for page in range(1, 101):
+                        h = fetch(page_url(sub, order, page))
+                        if not h:
+                            miss += 1
+                            if miss >= 3:
+                                log('  カードラッシュに繋がらないので今回は見送ります')
+                                return []
+                            continue
+                        miss = 0
+                        got = parse_page(h)
+                        for it in got:
+                            items.setdefault(it['pid'], it)
+                        last = max([int(x) for x in re.findall(r'page=(\d+)"', h)] or [page])
+                        if page >= last or not got:
+                            break
+                        time.sleep(.5)
+                    if page < 100:
+                        break           # 1回で全部読めた。逆順は要らない
+            log('  %s をカード番号の分母%d種に分けて取り直し +%d件（累計%d）'
+                % (kw, len(rars), len(items) - before, len(items)))
     out = []
     for it in items.values():
         m = ALT.match(it['alt'])
@@ -167,6 +217,58 @@ def cr_scrape():
             'settitle': '', 'price': it['price'],
             'stock': int(re.sub(r'\D', '', it['stock']) or 0), 'soldout': it['soldout']})
     log('  カードラッシュ 状態B/C/D %d件' % len(out))
+    seen = {it['pid'] for it in out}
+    out += [it for it in cr_daily() if it['pid'] not in seen]
+    return out
+
+
+CR_DAILY = 'https://www.cardrush-pokemon.jp/page/84'
+CR_NAME = re.compile(r'^(?:〔([^〕]*)〕)?(.*?)【([^】]*)】\{([^}]*)\}\s*$')
+
+
+def cr_daily():
+    """「本日の入荷・値下カード」（page/84）。状態B/C/Dの検索では見えない
+    状態A・A-の新着と値下げがここに出る。ページの中に
+    [商品番号, 名前, 画像, 値段, 在庫, 値下げ前の値段, 新着か] の並びで全部入っている。
+    ここにしか出ない状態A・A-の行は、ページから消えても「売れた」にはしない（build側）"""
+    h = fetch(CR_DAILY, tries=2)
+    k = h.find('const products=')
+    if k < 0:
+        log('  カードラッシュ 本日の入荷・値下: 読めませんでした')
+        return []
+    try:
+        arr, _ = json.JSONDecoder().raw_decode(h[k + len('const products='):])
+    except Exception:
+        log('  カードラッシュ 本日の入荷・値下: 中身を読めませんでした')
+        return []
+    out, nnew, ndown = [], 0, 0
+    for x in arr:
+        try:
+            pid, name, img, price, stock, old, arrival = x[:7]
+        except ValueError:
+            continue
+        m = CR_NAME.match(str(name))
+        if not m:
+            continue
+        if any(w in str(name) for w in ('PSA', '鑑定', '状態難', 'ARS', 'BGS')):
+            continue
+        cond = (m.group(1) or '').strip()
+        if cond in ('状態B', '状態C', '状態D'):
+            letter, cnd = cond[-1], ''
+        elif cond in ('', '状態A', '状態A-'):
+            letter, cnd = 'A', (cond[2:] if cond else 'A')
+        else:
+            continue
+        nnew += 1 if arrival else 0
+        ndown += 1 if old and old > price else 0
+        out.append({
+            'shop': 'CR', 'pid': str(pid), 'cond': letter, 'cnd': cnd,
+            'url': 'https://www.cardrush-pokemon.jp/product/%s' % pid,
+            'name': m.group(2), 'rarity': m.group(3),
+            'num': m.group(4).strip().upper(), 'setcode': '',
+            'settitle': '', 'price': int(price or 0),
+            'stock': int(stock or 0), 'soldout': not stock})
+    log('  カードラッシュ 本日の入荷・値下 %d件（新着%d・値下げ%d）' % (len(out), nnew, ndown))
     return out
 
 
@@ -180,6 +282,9 @@ TC_CODE = re.compile(r'^[0-9A-Za-z][0-9A-Za-z\-_]{0,9}$')
 # 商品名のうしろに付くレアリティ表記（「キテルグマ R」「ねがいのバトン UR (K)」）
 TC_RARITY = {'C', 'U', 'R', 'RR', 'RRR', 'SR', 'HR', 'UR', 'AR', 'SAR', 'CHR', 'CSR',
              'K', 'PR', 'TR', 'ACE', 'SP', 'SSR', 'S', 'H', 'P', 'A', 'LEGEND', 'PROMO',
+             # 新しい弾の特別なレアリティ（ブラックボルト/ホワイトフレアのBWR、
+             # MEGAのMUR・MA、151/RGBなど）。抜けていると名前が「ゼクロムex BWR」になって当たらない
+             'BWR', 'MUR', 'FUR', 'MA', 'RGB', 'CP', 'D',
              '●', '◆', '★', '☆', '-'}
 
 
@@ -213,7 +318,8 @@ def tc_json(path, tries=4):
         try:
             r = subprocess.run(
                 ['curl', '-sS', '--compressed', '-m', '90', '-w', '\n%{http_code}',
-                 '-A', UA, '-H', 'Accept: application/json', url],
+                 # 晴れる屋2と同じShopify。ブラウザのふりは403で門前払いになる
+                 '-A', UA_TOOL, '-H', 'Accept: application/json', url],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, creationflags=NOWIN)
             out = r.stdout.decode('utf-8', 'replace')
             code = out.rsplit('\n', 1)[-1].strip()
@@ -657,7 +763,9 @@ def bw_scrape():
                 # 【MBG/MBD】のように2弾ぶん書かれることがあるので先頭だけ見る
                 'setcode': zero_strip(code.split('/')[0].strip()),
                 'settitle': title, 'price': price,
-                'stock': int(it.get('stock_count') or 0), 'soldout': False}
+                'stock': int(it.get('stock_count') or 0), 'soldout': False,
+                # 店の商品画像。晴れる屋2から商品が消えて画像が404になったカードの代わりに出す
+                'simg': (it.get('image') or '').strip()}
         if p % 50 == 0:
             log('  BIGWEB %d/%dページ 在庫あり%d件' % (p, pages, len(items)))
         time.sleep(.2)
@@ -738,7 +846,8 @@ def yy_scrape():
                 continue
             items[pid] = {
                 'shop': 'YY', 'pid': pid, 'cond': 'C' if kizu else 'A',
-                'url': '%s/sell/poc/card/%s/%s' % (YY, ver, cid),
+                # キズありは …/damage が商品ページ（通常品のページでは買えない）
+                'url': '%s/sell/poc/card/%s/%s%s' % (YY, ver, cid, '/damage' if kizu else ''),
                 'name': name, 'rarity': ma.group(2).strip(),
                 'num': ma.group(1).strip().upper(), 'setcode': zero_strip(ver) or code,
                 'settitle': '', 'price': int(p.group(1).replace(',', '')),
@@ -800,9 +909,11 @@ def tr_category(cat):
     out = {}
     for page in range(1, 41):        # 1カテゴリ2000件で頭打ち
         url = '%s/shop/c/%s/%s' % (TR, cat, '?page=%d' % page if page > 1 else '')
-        h = fetch(url, tries=2)
+        h = fetch(url, tries=2, ua=UA_TOOL)
         if not h:
             return out, False
+        if 'メンテナンス中' in h[:3000] and 'block-thumbnail-t--goods' not in h:
+            return out, False        # 門前払いのページ。0件を「最後まで来た」と取り違えない
         shown = 0                    # そのページに商品が並んでいたか（ページ送りの判断用）
         for seg in h.split('<dl class="block-thumbnail-t--goods')[1:]:
             mc = TR_CODE.search(seg)
@@ -848,7 +959,7 @@ def tr_scrape():
     """トレコロ。収録弾ごとのカテゴリを1ページ50件でめくる。
     収録弾の記号が商品コードに入っているので、弾の取り違えが起きにくい。
     カテゴリが400近くあるので、何本か並行して読む"""
-    menu = fetch(TR_MENU)
+    menu = fetch(TR_MENU, ua=UA_TOOL)
     cats = sorted(set(TR_CAT.findall(menu or '')))
     if not cats:
         log('  トレコロのカテゴリ一覧が読めません')
@@ -1013,7 +1124,9 @@ OL_Q = """query F($page:Int,$perPage:Int,$where:ProductFaceWhereInput){
   }
 }"""
 # 商品名は「ナゾノクサ[タネばくだん][M2/001/080]」＝ 最後の[]に 弾/番号/総数
-OL_NAME = re.compile(r'^(.*?)\s*\[([0-9A-Za-z\-]{1,10})/([0-9A-Za-z]{1,4})/([0-9A-Za-z]{1,6})\]\s*$')
+# プロモは「カナザワのピカチュウ[147/S-P]」のように弾が無く 番号/プロモ記号 だけ。
+# これを読めずにプロモが丸ごと捨てられていたので、弾は省略可にする
+OL_NAME = re.compile(r'^(.*?)\s*\[(?:([0-9A-Za-z\-]{1,10})/)?([0-9A-Za-z]{1,4})/([0-9A-Za-z\-]{1,6})\]\s*$')
 OL_SKU = re.compile(r'^condition-([a-e])-')
 # オルタの状態は A+ / A- / B+ / B- / C の5段階。他店のA〜Dに寄せる
 OL_COND = {'a': 'A', 'b': 'A', 'c': 'B', 'd': 'B', 'e': 'C'}
@@ -1071,14 +1184,54 @@ def ol_scrape():
                     'url': '%s/pokemon/product/detail/%s' % (OL, it.get('code')),
                     'name': name, 'rarity': rar,
                     'num': '%s/%s' % (mt.group(3), mt.group(4)),
-                    'setcode': zero_strip(mt.group(2)), 'settitle': '',
+                    'setcode': zero_strip(mt.group(2) or ''), 'settitle': '',
                     'price': int(sk['price']), 'stock': int(sk['stock']), 'soldout': False}
         if page % 30 == 0:
             log('  オルタ %d/%dページ 累計%d件' % (page, pages, len(items)))
         page += 1
         time.sleep(.25)
+    ol_verify(items)
     log('  オルタ %d件' % len(items))
     return list(items.values())
+
+
+def ol_verify(items):
+    """一覧（productFaces）の在庫は古いことがある（売れた状態が「在庫1」のまま残る）。
+    商品ページと同じ productFront で在庫を確かめ直し、0のものは外す。
+    1回の問い合わせに50商品ずつまとめるので、70回ほどで終わる"""
+    codes = sorted({it['url'].rsplit('/', 1)[-1] for it in items.values()})
+    live, asked = {}, set()
+    for i in range(0, len(codes), 50):
+        part = codes[i:i + 50]
+        q = '{' + ' '.join('p%d: productFront(code:%s){ code productSkus{ skuCode stock price } }'
+                           % (n, json.dumps(c)) for n, c in enumerate(part)) + '}'
+        d = curl_json(OL + '/api', {'query': q}) or {}
+        got = d.get('data') or {}
+        if not got:
+            continue                       # 読めなかった分は一覧のまま残す
+        for v in got.values():
+            if not v:
+                continue
+            asked.add(v['code'])
+            for sk in v.get('productSkus') or []:
+                ms = OL_SKU.match(sk.get('skuCode') or '')
+                if ms:
+                    live['ol%s-%s' % (v['code'], ms.group(1))] = (sk.get('stock') or 0,
+                                                                  sk.get('price') or 0)
+        time.sleep(.3)
+    gone = 0
+    for pid in list(items):
+        code = items[pid]['url'].rsplit('/', 1)[-1]
+        if code not in asked:
+            continue
+        stock, price = live.get(pid, (0, 0))
+        if stock <= 0 or price <= 0:
+            del items[pid]
+            gone += 1
+        else:
+            items[pid]['stock'], items[pid]['price'] = int(stock), int(price)
+    log('  オルタ 商品ページの在庫で確かめ直し %d/%d商品・売り切れだった %d件を外しました'
+        % (len(asked), len(codes), gone))
 
 
 # ── DMMマイカ（全国の店が集まるモール） ───────────────
@@ -1096,7 +1249,21 @@ MY_SEND = re.compile(r'送料について\s*(.{0,60})', re.S)
 
 
 def my_shops():
-    """店の一覧（番号と名前）。どのポケカ商品ページにも全店のリンクが入っている"""
+    """店の一覧（番号と名前）。
+    2026年12月から一覧ページに店のリンクが無くなり、/api/ec/store から読むようになった"""
+    try:
+        j = json.loads(curl_text('%s/api/ec/store' % MY) or '{}')
+    except Exception:
+        j = {}
+    out = {}
+    for s in j.get('stores') or []:
+        num = str(s.get('id') or '')
+        if num.isdigit():
+            b = base64.b64encode(num.encode()).decode().rstrip('=')
+            out[num] = (b, (s.get('display_name') or '').strip() or '店' + num)
+    if out:
+        return out
+    # 以前の作り（一覧ページに全店のリンクがあった）
     h = curl_text('%s/pokemon-trading-card-game/list' % MY)
     ids = sorted(set(re.findall(r'/other/shops/([A-Za-z0-9]+)', h or '')))
     if not ids:
@@ -1153,7 +1320,9 @@ def my_parse(h, shop, num):
         mp = MY_YEN.search(body)
         if not mp:
             continue
-        mc = MY_COND.search(body)
+        mc = MY_COND.search(body[:mp.start()])
+        # 「プレイ用」は状態の印が出ない。状態Cとして扱う
+        play = 'プレイ用' in body[:mp.start()]
         rar, code = '', ''
         # 「AR/M6a」のようにレアリティと収録弾が並ぶ。弾だけのこともある
         for v in MY_META.findall(body):
@@ -1164,8 +1333,10 @@ def my_parse(h, shop, num):
                 code = v
         out[pid] = {
             'shop': 'MY', 'pid': pid,
-            'cond': mc.group(1) if mc and mc.group(1) in 'ABCD' else 'A',
-            'url': '%s/pokemon-trading-card-game/items/single-card/%s' % (MY, mi.group(1)),
+            'cond': 'C' if play else (mc.group(1) if mc and mc.group(1) in 'ABCD' else 'A'),
+            # プレイ用は状態を指定して開かないと、別の状態の出品が先に並ぶ
+            'url': '%s/pokemon-trading-card-game/items/single-card/%s%s'
+                   % (MY, mi.group(1), '?conditionOption=O3_FOR_PLAY' if play else ''),
             'name': name, 'rarity': rar.strip(),
             'num': mn.group(1).upper() if mn else '',
             'setcode': zero_strip(code.strip()), 'settitle': '',
@@ -1206,11 +1377,15 @@ def my_one(num, b64, shop):
 MY_SHIP = {}          # 店名 → 送料の書き方（ページに出す）
 
 
-def my_all():
-    """全体の一覧。カードごとの最安値が並ぶ（店は書かれていない）"""
+MY_PLAY = 'O3_FOR_PLAY'
+
+
+def my_all(opt=''):
+    """全体の一覧。カードごとの最安値が並ぶ（店は書かれていない）。
+    opt に状態を渡すと、その状態だけの一覧になる（プレイ用は指定しないと出てこない）"""
     items, blank = {}, 0
     for page in range(1, 401):
-        h = curl_text('%s?page=%d' % (MY_LIST, page))
+        h = curl_text('%s?%spage=%d' % (MY_LIST, ('conditionOption=%s&' % opt) if opt else '', page))
         if not h:
             blank += 1
             if blank >= 5:
@@ -1221,7 +1396,7 @@ def my_all():
         if not new:
             blank += 1
             if blank >= 8:
-                log('  DMMマイカ（全体） %dページ目で終わり' % page)
+                log('  DMMマイカ（全体%s） %dページ目で終わり' % (opt, page))
                 break
         else:
             blank = 0
@@ -1269,19 +1444,44 @@ def my_scrape():
         hit = price_shop.get((pid, it['price']))
         if hit:
             it['mall'], named = hit[0], named + 1
-            it['url'] += '?storeIds=%s' % hit[1]      # その店の値段が開くように
+            it['url'] += ('&' if '?' in it['url'] else '?') + 'storeIds=%s' % hit[1]   # その店の値段が開くように
             owner[pid] = hit[1]                       # この行はどの店のものか
     # 店ごとの出品も1行ずつ出す。モールは店が違えば送料が別にかかるので、
     # 「その店に何があるか」が見えないと、まとめ買いの判断ができない。
     # 最安の行と同じ店のものは重ねない
     out, extra = dict(items), 0
+    # プレイ用。全体の一覧はカードごとに最安の1件しか出さないので、プレイ用は
+    # 状態を指定した一覧からでないと見えない。状態Cとして別の行にする
+    nplay, play_owner = 0, {}
+    for pid, it in my_all(MY_PLAY).items():
+        base = items.get(pid)
+        if base and base['cond'] == 'C' and base['price'] <= it['price']:
+            continue                                  # 最安の行がもうプレイ用
+        x = dict(it)
+        x['pid'] = pid + 'p'
+        x['cond'] = 'C'
+        x['url'] = it['url'] if '?' in it['url'] else it['url'] + '?conditionOption=' + MY_PLAY
+        # どの店の出品かを当てて店名を付ける。当たった店の行は下で重ねない
+        # （同じ出品が「店名なし」と「店名あり」の2枚に見えていた）
+        for num, got in per_shop.items():
+            g = got.get(pid)
+            if g and g['cond'] == 'C' and g['price'] == it['price']:
+                x['mall'] = g['mall']
+                x['url'] += '&storeIds=%s' % num
+                play_owner[pid] = num
+                break
+        out[x['pid']] = x
+        nplay += 1
+    log('  DMMマイカ プレイ用 %d件' % nplay)
     for num, got in per_shop.items():
         for it in got.values():
             if owner.get(it['pid']) == num:
                 continue
+            if play_owner.get(it['pid']) == num and it['cond'] == 'C':
+                continue
             x = dict(it)
             x['pid'] = '%s-%s' % (it['pid'], num)     # 店ごとに別の行にする
-            x['url'] = it['url'] + '?storeIds=%s' % num
+            x['url'] = it['url'] + ('&' if '?' in it['url'] else '?') + 'storeIds=%s' % num
             out[x['pid']] = x
             extra += 1
     log('  DMMマイカ %d件（全体の最安%d件＋店ごと%d件・店が分かったもの%d件・%d店）'
@@ -1394,11 +1594,157 @@ def sg_scrape():
     return list(items.values())
 
 
+# ── 晴れる屋2の傷有り（グレード 状態A〜D の商品） ─────────
+# 晴れる屋2は傷有りを、通常の商品とは別に「同じ名前で、グレード（状態A/B/C/D）の
+# 選択肢がある商品」として出している。シリーズの一覧（products.json）を全部読み、
+# グレードがある商品の在庫ありの状態だけを拾う。同じ名前の通常商品の id が
+# そのままアプリのカード id（hareruya2-<id>）なので、名前で探さず直接当てる
+H2 = 'https://www.hareruya2.com'
+H2_PROD = H2 + '/products/'
+H2_COLS = ('mega', 'sv', 'ss', 'sm', 'xy', 'bw', 'legend', 'dpt', 'dp', 'pcg', 'adv',
+           'e', 'web', 'vs', 'neo', 'pmcg')
+H2_TITLE = re.compile(r'^(.+?)\(([^()]*)\)\{[^{}]*\}〈([^〈〉]+)〉\[([^\[\]]+)\]')
+
+
+H2_CACHE = os.path.join(HERE, '_h2_cache.json')
+H2_KEEP_DAYS = 4          # 読めなかったシリーズは、この日数までは前に読んだぶんを使う
+H2_PAGE_WAIT = 3          # ページの間で休む秒数（強く叩かない）
+
+
+def _h2_items(prods):
+    """products.json の商品から、在庫のある 状態B〜D を拾う。
+    2026年12月から晴れる屋2は通常品と傷有りを1つの商品にまとめ、
+    グレード（状態A〜D）の選択肢で出している。状態A＝通常品で、その商品 id が
+    そのままアプリのカード id（hareruya2-<id>）。以前の「傷有りだけ別商品」の形にも対応する"""
+    grade = lambda p: any(o.get('name') == 'グレード' for o in (p.get('options') or []))
+    has_a = lambda p: any(re.search(r'状態\s*A', v.get('title') or '')
+                          for v in (p.get('variants') or []))
+    # 以前の形：同じ名前の通常商品（＝アプリのカード）
+    normal = {}
+    for p in prods.values():
+        if not grade(p):
+            normal.setdefault(p['title'].strip(), []).append(p['id'])
+    items, direct = [], 0
+    for p in prods.values():
+        if not grade(p):
+            continue
+        title = p['title'].strip()
+        sib = [p['id']] if has_a(p) else (normal.get(title) or [])
+        m = H2_TITLE.match(title)
+        img = ((p.get('images') or [{}])[0] or {}).get('src') or ''
+        for v in p.get('variants') or []:
+            if not v.get('available'):
+                continue
+            g = re.search(r'状態\s*([A-D])', v.get('title') or '')
+            price = int(float(v.get('price') or 0))
+            if not g or price <= 0:
+                continue
+            if g.group(1) == 'A' and has_a(p):
+                continue              # 状態A は通常品。アプリの値段そのものなので載せない
+            it = {'shop': 'H2', 'pid': 'h2%s' % v['id'], 'vid': str(v['id']),
+                  'url': '%s%s?variant=%s' % (H2_PROD, p['id'], v['id']),
+                  'cond': g.group(1), 'cnd': '状態' + g.group(1),
+                  'name': m.group(1) if m else title,
+                  'rarity': m.group(2) if m else '',
+                  'num': (m.group(3) if m else '').upper(),
+                  'setcode': zero_strip(m.group(4)) if m else '',
+                  'settitle': '', 'price': price, 'stock': 1, 'soldout': False,
+                  'simg': img}
+            # 通常商品が1つに決まるときだけ直接当てる。決まらなければ番号と名前で探す
+            if len(sib) == 1:
+                it['cid'] = 'hareruya2-%s' % sib[0]
+                direct += 1
+            items.append(it)
+    return items, direct
+
+
+def h2_get(url):
+    """晴れる屋2を1回だけ読む。やり直さない（断られたら呼び元がその日はやめる）。
+    Pythonのurllibは名乗りに関係なく429になる。curlでツール名を名乗れば普通に返る"""
+    r = subprocess.run(['curl', '-sS', '--compressed', '-m', '60', '-w', '\n%{http_code}',
+                        '-A', UA_TOOL, '-H', 'Accept: application/json', url],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90,
+                       creationflags=NOWIN)
+    out = r.stdout.decode('utf-8', 'replace')
+    code = out.rsplit('\n', 1)[-1].strip()
+    if code != '200':
+        raise RuntimeError('HTTP %s' % (code or '?'))
+    return json.loads(out.rsplit('\n', 1)[0])
+
+
+def h2_scrape():
+    """晴れる屋2はCloudflareで、続けて読むと長く止められる（12月は9日以上）。
+    ・1日1回（朝の全体巡回だけ。軽い巡回では読まない）
+    ・ページの間は3秒休む。断られたらやり直さず、その場でやめる
+    ・前回いちばん古いシリーズから読む。読めなかったシリーズは前に読んだぶん
+      （H2_KEEP_DAYS 日以内）を使う。途中まででも読めたぶんは捨てない"""
+    try:
+        cache = json.load(io.open(H2_CACHE, encoding='utf-8'))
+    except Exception:
+        cache = {}
+    now = time.time()
+    order = sorted(H2_COLS, key=lambda h: (cache.get(h) or {}).get('at', 0))
+    blocked, fresh = False, []
+    for h in order:
+        prods, n, ok = {}, 0, True
+        for pg in range(1, 101):          # 1コレクション100ページ（25,000件）まで
+            u = '%s/collections/%s/products.json?limit=250&page=%d' % (H2, h, pg)
+            try:
+                d = h2_get(u)
+            except Exception as e:
+                log('  晴れる屋2 %s %dページ目で断られました（%s）。今回はここまでにします' % (h, pg, e))
+                blocked, ok = True, False
+                break
+            ps = d.get('products') or []
+            if not ps:
+                break
+            for p in ps:
+                prods[p['id']] = p
+            n += len(ps)
+            time.sleep(H2_PAGE_WAIT)
+            if over_budget():
+                ok = False
+                break
+        if ok:
+            its, direct = _h2_items(prods)
+            cache[h] = {'at': now, 'items': its}
+            fresh.append(h)
+            log('  晴れる屋2 %s %d商品 → 傷有り %d件（直接当てた %d件）' % (h, n, len(its), direct))
+        if blocked or over_budget():
+            break
+    try:
+        io.open(H2_CACHE, 'w', encoding='utf-8').write(json.dumps(cache, ensure_ascii=False))
+    except Exception as e:
+        log('  晴れる屋2 の控えを書けません: %s' % e)
+    if not fresh:
+        log('  晴れる屋2に繋がらないので今回は見送ります（前回のぶんを残します）')
+        return []
+    items, old, lack = [], [], []
+    for h in H2_COLS:
+        c = cache.get(h)
+        if c and now - c.get('at', 0) <= H2_KEEP_DAYS * 86400:
+            items += c.get('items') or []
+            if h not in fresh:
+                old.append(h)
+        else:
+            lack.append(h)
+    if lack:
+        # 1シリーズでも手元に無いまま出すと、そのシリーズが全部「売れた」に見えてしまう。
+        # そろうまでは前回の一覧を残す（読めたぶんは控えに貯めて、次の回に続きを読む）
+        log('  晴れる屋2 まだ読めていないシリーズ %s。そろうまで前回のぶんを残します'
+            % '/'.join(lack))
+        return []
+    log('  晴れる屋2 傷有り %d件（今回読んだ %d／%dシリーズ%s）'
+        % (len(items), len(fresh), len(H2_COLS),
+           '・前に読んだぶんを使った: ' + '/'.join(old) if old else ''))
+    return items
+
+
 ONLY_OVERRIDE = None     # --watch で「この店だけ」を指定するときに入る
 SHOP_JA = {'CR': 'ラッシュ', 'TC': 'キャンプ', 'TT': 'トレトク', 'FF': '福福',
            'BW': 'BIGWEB', 'YY': '遊々亭', 'TR': 'トレコロ', 'PB': 'プライスベース',
            'OL': 'オルタ', 'MY': 'マイカ', 'SG': '駿河屋', 'BE': 'Bee本舗',
-           'FA': 'フルアヘッド', 'HB': 'ホビステ', 'CL': 'カードラボ'}
+           'FA': 'フルアヘッド', 'HB': 'ホビステ', 'CL': 'カードラボ', 'H2': '晴れる屋2'}
 
 
 def over_budget():
@@ -1419,6 +1765,7 @@ def scrape(on_shop=None):
     elif '--light' in sys.argv:
         # 在庫の動きが速い店だけ。重い4店（遊々亭・トレコロ・プライスベース・駿河屋）は
         # 1日1回の全体巡回にまかせる
+        # 晴れる屋2は続けて読むと長く止められるので、朝の全体巡回の1日1回だけ
         only = {'CR', 'TC', 'TT', 'FF', 'BW', 'OL', 'MY'}
         log('  軽い巡回（動きの速い7店だけ）')
     global _started
@@ -1432,6 +1779,7 @@ def scrape(on_shop=None):
                             ('BE', be_scrape, 300), ('FA', fa_scrape, 300),
                             ('HB', hb_scrape, 300), ('CL', cl_scrape, 300),
                             ('TT', tt_scrape, 500), ('BW', bw_scrape, 300),
+                            ('H2', h2_scrape, 100),
                             ('TR', tr_scrape, 300),
                             ('TC', tc_scrape, 500), ('MY', my_scrape, 300),
                             ('PB', pb_scrape, 200),
@@ -1478,8 +1826,13 @@ def variant_of(text):
         if 'エネルギー' in text: v.add('energy')
         elif 'ボール' in text or 'ロケット団' in text or 'R団' in text: v.add('ball')
     if '1ED' in text or '初版' in text: v.add('1ed')
-    if 'キラ' in text and 'ノンキラ' not in text: v.add('kira')
+    # BIGWEBはレアリティ欄に「- (キラ無表記)」と書く。これはキラ版ではない。
+    # 「TD(キラ)」はデッキ収録カードのレアリティ名で、別の版があるわけではない
+    if 'キラ' in re.sub(r'TD[(（]キラ[)）]', '', text) and not re.search(r'ノンキラ|キラ無|キラな', text):
+        v.add('kira')
     if 'マーク無' in text or 'マークな' in text: v.add('nomark')
+    # DBには「:エラー版」が別に入っているカードがある。店が書いていなければ通常版
+    if 'エラー' in text: v.add('error')
     return v
 
 
@@ -1494,13 +1847,37 @@ def db_variant(suffix):
     if '1ED' in suffix or '初版' in suffix: v.add('1ed')
     if 'キラ' in suffix and 'ノンキラ' not in suffix: v.add('kira')
     if 'マーク無' in suffix: v.add('nomark')
+    if 'エラー' in suffix: v.add('error')
     return v
 
 
+def _gh_json(url, timeout=180):
+    """GitHubからJSONを読む。Pythonのurllibはこの端末でときどき証明書エラー
+    （CERTIFICATE_VERIFY_FAILED）になるので、何度かやり直し、だめなら curl
+    （Windowsの証明書ストアを使う）で読む"""
+    err = None
+    for a in range(3):
+        try:
+            r = urllib.request.Request(url, headers={'User-Agent': UA})
+            return json.loads(urllib.request.urlopen(r, timeout=timeout).read())
+        except Exception as e:
+            err = e
+            time.sleep(2 * (a + 1))
+    d = curl_json(url, tries=3)
+    if d:
+        return d
+    raise RuntimeError('%s（curlでも読めませんでした）' % err)
+
+
 def _fetch_raw(sha, name):
-    url = 'https://raw.githubusercontent.com/%s/%s/%s/%s' % (OWNER, REPO, sha, name)
-    r = urllib.request.Request(url, headers={'User-Agent': UA})
-    return json.loads(urllib.request.urlopen(r, timeout=180).read())
+    return _gh_json('https://raw.githubusercontent.com/%s/%s/%s/%s' % (OWNER, REPO, sha, name))
+
+
+# 最後にGitHubから読めたDBの控え。読めなかったときはこれを使う。
+# 作業ツリーの data.json は git pull したときしか新しくならず、何週間も前の
+# 中身のことがある。それで所持枚数を上書きすると、＋1したカードが
+# 「未所持」に戻って見える（12/10 フシギバナex で起きた）
+DB_CACHE = os.path.join(HERE, '_db_cache.json')
 
 
 def load_db():
@@ -1512,18 +1889,30 @@ def load_db():
     """
     full = delta = None
     try:
-        ref = json.loads(urllib.request.urlopen(urllib.request.Request(
-            'https://api.github.com/repos/%s/%s/git/ref/heads/main' % (OWNER, REPO),
-            headers={'User-Agent': UA}), timeout=60).read())
+        ref = _gh_json('https://api.github.com/repos/%s/%s/git/ref/heads/main' % (OWNER, REPO),
+                       timeout=60)
         sha = ref['object']['sha']
         full = _fetch_raw(sha, 'data.json')
-        try:
-            delta = _fetch_raw(sha, 'delta.json')
-        except Exception:
-            delta = None
+        # delta.json が読めないまま data.json だけで進むと、最近の＋1が消える。
+        # 読めなければ控えに回す
+        delta = _fetch_raw(sha, 'delta.json')
         log('  DBはGitHubの %s から読みました' % sha[:7])
+        try:
+            tmp = DB_CACHE + '.tmp'
+            with io.open(tmp, 'w', encoding='utf-8') as f:
+                json.dump({'sha': sha, 'data': full, 'delta': delta}, f, ensure_ascii=False)
+            os.replace(tmp, DB_CACHE)
+        except Exception as e:
+            log('  DBの控えを書けませんでした: %s' % e)
     except Exception as e:
-        log('  GitHubからDBを取れませんでした（手元のファイルを使います）: %s' % e)
+        full = delta = None
+        try:
+            c = json.load(io.open(DB_CACHE, encoding='utf-8'))
+            full, delta = c['data'], c.get('delta')
+            log('  GitHubからDBを取れませんでした。前回読めた %s の控えを使います: %s'
+                % (str(c.get('sha'))[:7], e))
+        except Exception:
+            log('  GitHubからDBを取れませんでした（控えも無いので手元のファイルを使います）: %s' % e)
     if full is None:
         full = json.load(io.open(os.path.join(HERE, 'data.json'), encoding='utf-8'))
         try:
@@ -1670,6 +2059,15 @@ def match(items, cards):
 
     out, stat = [], collections.Counter()
     for it in items:
+        # 晴れる屋2の傷有りは、同じ店の通常商品＝DBのカードが分かっているので直接当てる
+        if it.get('cid'):
+            c = cards.get(it['cid'])
+            if not c:
+                stat['DBに無い'] += 1
+                continue
+            stat['照合できた(' + it['shop'] + ')'] += 1
+            out.append(_out_row(it, c, (c.get('cardNumber') or '').strip().upper(), 1))
+            continue
         raw, num = it['name'], it['num']
         if num == '/':
             num = ''
@@ -1802,22 +2200,27 @@ def match(items, cards):
                        for q in near):
                     stat['旧裏で別の版かもしれない'] += 1
                     continue
-        out.append({'shop': it['shop'], 'pid': it['pid'], 'url': it['url'], 'sure': sure,
-                    'vid': it.get('vid', ''), 'mall': it.get('mall', ''),
-                    'cond': it['cond'], 'crPrice': it['price'],
-                    'stock': it['stock'], 'soldout': it['soldout'], 'num': num,
-                    'id': c['id'], 'name': c.get('name') or '',
-                    'setName': c.get('setName') or '', 'series': c.get('series') or '',
-                    'code': (c.get('setCode') or c.get('setId') or '').upper(),
-                    'rar': c.get('rarityLabel') or c.get('rarity') or '',
-                    'tags': '|'.join(c.get('quickTags') or []),
-                    'image': c.get('customImage') or c.get('image') or '',
-                    'price': c.get('price') or 0, 'owned': c.get('owned') or 0,
-                    'fav': 1 if c.get('favorite') else 0,
-                    'ill': c.get('illustrator') or '',
-                    'lst': it.get('listed', ''),
-                    'cnd': it.get('cnd', '')})
+        out.append(_out_row(it, c, num, sure))
     return out, stat
+
+
+def _out_row(it, c, num, sure):
+    return {'shop': it['shop'], 'pid': it['pid'], 'url': it['url'], 'sure': sure,
+            'vid': it.get('vid', ''), 'mall': it.get('mall', ''),
+            'cond': it['cond'], 'crPrice': it['price'],
+            'stock': it['stock'], 'soldout': it['soldout'], 'num': num,
+            'id': c['id'], 'name': c.get('name') or '',
+            'setName': c.get('setName') or '', 'series': c.get('series') or '',
+            'code': (c.get('setCode') or c.get('setId') or '').upper(),
+            'rar': c.get('rarityLabel') or c.get('rarity') or '',
+            'tags': '|'.join(c.get('quickTags') or []),
+            'image': c.get('customImage') or c.get('image') or '',
+            'price': c.get('price') or 0, 'owned': c.get('owned') or 0,
+            'fav': 1 if c.get('favorite') else 0,
+            'ill': c.get('illustrator') or '',
+            'lst': it.get('listed', ''),
+            'cnd': it.get('cnd', ''),
+            'simg': it.get('simg') or it.get('img') or ''}
 
 
 # ── 3. まとめてJSONに ─────────────────────────────────
@@ -1828,7 +2231,8 @@ COLS = ['pid', 'cond', 'name', 'set', 'num', 'ser', 'img',
         'fav',        # アプリで★を付けたカードか
         'ill',        # イラストレーター（公式のカード検索から）
         'lst',        # 店が出品した日。取れるのはキャンプだけ（fstは「見つけた日」）
-        'cnd']        # 店の表記そのままの状態（A- / B+ など）。キャンプとオルタで取れる
+        'cnd',        # 店の表記そのままの状態（A- / B+ など）。キャンプとオルタで取れる
+        'simg']       # 店の商品画像（BIGWEB・トレトク）。カードの画像が出ないときの代わり
 # 画像URLと商品URLは同じ頭が延々と続くので、共通部分を外に出して行から削る
 # （スマホで毎回落とすファイルなので、数MB減るのは効く）
 IMG_BASE = 'https://cdn.shopify.com/s/files/1/0763/0536/7360/'
@@ -1856,7 +2260,7 @@ BE_PROD = BE + '/view/item/'
 PROD_BASE = [('tc', TC_PROD), ('tt', TT_PROD), ('ff', FF_PROD), ('bw', BW_PROD),
              ('be', BE_PROD), ('fa', FA_PROD), ('hb', HB_PROD), ('cl', CL_PROD),
              ('yy', YY_PROD), ('tr', TR_PROD), ('pb', PB_PROD), ('ol', OL_PROD),
-             ('my', MY_PROD), ('sg', SG_PROD)]
+             ('my', MY_PROD), ('sg', SG_PROD), ('h2', H2_PROD)]
 
 
 def shrink(row):
@@ -2401,7 +2805,7 @@ def build(rows, prev, ok_shops=None):
             r.get('code', ''), r.get('rar', ''), r.get('tags', ''),
             first_seen.get(r['pid'], today_s if had_prev else ''),
             r.get('mall', ''), r.get('fav', 0), r.get('ill', ''),
-            r.get('lst', ''), r.get('cnd', ''),
+            r.get('lst', ''), r.get('cnd', ''), r.get('simg', ''),
         ])
         shrink(rowsout[-1])
 
@@ -2414,6 +2818,10 @@ def build(rows, prev, ok_shops=None):
     for pid, a in prev_live.items():
         if pid in live_pids:
             continue
+        # カードラッシュの状態A・A-は「本日の入荷・値下」にしか出ない。
+        # ページから外れただけで売れたとは限らないので、印を付けずに消す
+        if _shop_of(a) == 'CR' and str(pget(a, 'cnd', '')) in ('A', 'A-'):
+            continue
         row = [pget(a, c, blank(c)) for c in COLS]
         row[COLS.index('new')] = 0
         row[COLS.index('stock')] = 0
@@ -2425,8 +2833,14 @@ def build(rows, prev, ok_shops=None):
             row[COLS.index('url')] = 'https://www.cardrush-pokemon.jp/product/' + str(pid)
         rowsout.append(row)
         sold_now += 1
+    sold_seen = set()
     for a in prev_sold:
         when = pget(a, 'soldAt', '')
+        # 売れたあとにまた出てきた出品は、売れた行を持ち越さない（同じ出品が2枚並ぶ）
+        sp = pget(a, 'pid', '')
+        if sp in live_pids or sp in prev_live or sp in sold_seen:
+            continue
+        sold_seen.add(sp)
         if when and when >= limit:
             rowsout.append([pget(a, c, blank(c)) for c in COLS])
 
@@ -2545,7 +2959,7 @@ def sync_only():
         return 1
     data = json.load(io.open(OUT, encoding='utf-8'))
     cols = data.get('cols') or []
-    for extra in ('code', 'rar', 'tags', 'fst', 'mall', 'fav', 'ill', 'lst', 'cnd'):
+    for extra in ('code', 'rar', 'tags', 'fst', 'mall', 'fav', 'ill', 'lst', 'cnd', 'simg'):
         if extra not in cols:
             cols.append(extra)
     data['cols'] = cols
@@ -2673,7 +3087,7 @@ DONE_MARK = os.path.join(HERE, 'refresh-done.txt')
 # だいたいの所要時間（分）。ページの確認ポップアップにも同じ数字を出す
 SHOP_MIN = {'CR': 8, 'TC': 25, 'TT': 15, 'FF': 2, 'BW': 10, 'YY': 7, 'TR': 10,
             'PB': 70, 'OL': 2, 'MY': 15, 'SG': 9, 'BE': 2, 'FA': 21, 'HB': 12,
-            'CL': 1}
+            'CL': 1, 'H2': 8}
 
 
 def _raw(rel):
@@ -2745,6 +3159,16 @@ def main():
             return watch_once()
         finally:
             _unlock()
+    # 2分おきの見回り（--watch）が一瞬だけ鍵を持っていることがある。
+    # そこにぶつかって定期の取得まるごと見送らないよう、少し待ってから入り直す
+    t0 = time.time()
+    while os.path.exists(LOCK) and time.time() - t0 < 20 * 60:
+        try:
+            if not _alive(io.open(LOCK, encoding='utf-8').read().strip()):
+                break                  # 落ちた残骸なら待たない（_lock が外す）
+        except Exception:
+            pass
+        time.sleep(20)
     if not _lock():
         return 0
     try:
