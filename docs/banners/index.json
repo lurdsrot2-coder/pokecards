@@ -1,4 +1,267 @@
 {
+ "sm1s": {
+  "setName": "ポケモンカードゲーム教室配布デッキ:SM1S",
+  "title": "コレクション サン",
+  "cards": [
+   "069/060"
+  ]
+ },
+ "sm1m": {
+  "setName": "ポケモンカードゲーム教室配布デッキ:SM1M",
+  "title": "コレクション ムーン",
+  "cards": [
+   "068/060"
+  ]
+ },
+ "sm1p": {
+  "setName": "強化拡張パック「サン＆ムーン」",
+  "title": "サン＆ムーン",
+  "cards": [
+   "064/051"
+  ]
+ },
+ "sm2k": {
+  "setName": "拡張パック「キミを待つ島々」",
+  "title": "キミを待つ島々",
+  "cards": [
+   "058/050"
+  ]
+ },
+ "sm2l": {
+  "setName": "拡張パック「アローラの月光」",
+  "title": "アローラの月光",
+  "cards": [
+   "057/050"
+  ]
+ },
+ "sm2p": {
+  "setName": "強化拡張パック「新たなる試練の向こう」",
+  "title": "新たなる試練の向こう",
+  "cards": [
+   "063/049"
+  ]
+ },
+ "sm3h": {
+  "setName": "拡張パック「闘う虹を見たか」",
+  "title": "闘う虹を見たか",
+  "cards": [
+   "059/051"
+  ]
+ },
+ "sm3n": {
+  "setName": "拡張パック「光を喰らう闇」",
+  "title": "光を喰らう闇",
+  "cards": [
+   "059/051"
+  ]
+ },
+ "sm3p": {
+  "setName": "強化拡張パック「ひかる伝説」",
+  "title": "ひかる伝説",
+  "cards": [
+   "080/072"
+  ]
+ },
+ "sm4s": {
+  "setName": "拡張パック「覚醒の勇者」",
+  "title": "覚醒の勇者",
+  "cards": [
+   "059/050"
+  ]
+ },
+ "sm4a": {
+  "setName": "拡張パック「超次元の暴獣」",
+  "title": "超次元の暴獣",
+  "cards": [
+   "058/050"
+  ]
+ },
+ "sm4p": {
+  "setName": "ハイクラスパック「GXバトルブースト」",
+  "title": "GXバトルブースト",
+  "cards": [
+   "125/114"
+  ]
+ },
+ "sm5s": {
+  "setName": "拡張パック「ウルトラサン」",
+  "title": "ウルトラサン",
+  "cards": [
+   "074/066"
+  ]
+ },
+ "sm5m": {
+  "setName": "拡張パック「ウルトラムーン」",
+  "title": "ウルトラムーン",
+  "cards": [
+   "074/066"
+  ]
+ },
+ "sm5p": {
+  "setName": "強化拡張パック「ウルトラフォース」",
+  "title": "ウルトラフォース",
+  "cards": [
+   "059/050"
+  ]
+ },
+ "sm6": {
+  "setName": "拡張パック「禁断の光」",
+  "title": "禁断の光",
+  "cards": [
+   "107/094"
+  ]
+ },
+ "sm6a": {
+  "setName": "強化拡張パック「ドラゴンストーム」",
+  "title": "ドラゴンストーム",
+  "cards": [
+   "062/053"
+  ]
+ },
+ "sm6b": {
+  "setName": "強化拡張パック「チャンピオンロード」",
+  "title": "チャンピオンロード",
+  "cards": [
+   "078/066"
+  ]
+ },
+ "sm7": {
+  "setName": "拡張パック「裂空のカリスマ」",
+  "title": "裂空のカリスマ",
+  "cards": [
+   "109/096"
+  ]
+ },
+ "sm7a": {
+  "setName": "強化拡張パック「迅雷スパーク」",
+  "title": "迅雷スパーク",
+  "cards": [
+   "069/060"
+  ]
+ },
+ "sm7b": {
+  "setName": "強化拡張パック「フェアリーライズ」",
+  "title": "フェアリーライズ",
+  "cards": [
+   "054/050"
+  ]
+ },
+ "sm8": {
+  "setName": "拡張パック「超爆インパクト」",
+  "title": "超爆インパクト",
+  "cards": [
+   "108/095"
+  ]
+ },
+ "sm8a": {
+  "setName": "強化拡張パック「ダークオーダー」",
+  "title": "ダークオーダー",
+  "cards": [
+   "061/052"
+  ]
+ },
+ "sm8b": {
+  "setName": "ハイクラスパック「GXウルトラシャイニー」",
+  "title": "GXウルトラシャイニー",
+  "cards": [
+   "229/150"
+  ],
+  "also": [
+   "ハイクラスパック「GXウルトラシャイニー」(ミラー仕様)"
+  ]
+ },
+ "sm9": {
+  "setName": "拡張パック「タッグボルト」",
+  "title": "タッグボルト",
+  "cards": [
+   "101/095"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/SM9/036206_P_PIKACHUUZEKUROMUGX.jpg"
+ },
+ "sm9a": {
+  "setName": "強化拡張パック「ナイトユニゾン」",
+  "title": "ナイトユニゾン",
+  "cards": [
+   "059/055"
+  ]
+ },
+ "sm9b": {
+  "setName": "強化拡張パック「フルメタルウォール」",
+  "title": "フルメタルウォール",
+  "cards": [
+   "059/054"
+  ]
+ },
+ "sm10": {
+  "setName": "拡張パック「ダブルブレイズ」",
+  "title": "ダブルブレイズ",
+  "cards": [
+   "097/095"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/SM10/036645_P_RESHIRAMURIZADONGX.jpg"
+ },
+ "smp2": {
+  "setName": "ムービースペシャルパック「名探偵ピカチュウ」",
+  "title": "名探偵ピカチュウ",
+  "cards": [
+   "014/024"
+  ]
+ },
+ "sm10a": {
+  "setName": "強化拡張パック「ジージーエンド」",
+  "title": "ジージーエンド",
+  "cards": [
+   "057/054"
+  ]
+ },
+ "sm10b": {
+  "setName": "強化拡張パック「スカイレジェンド」",
+  "title": "スカイレジェンド",
+  "cards": [
+   "060/054"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/SM10b/036878_P_FAIYASANDAFURIZAGX.jpg"
+ },
+ "sm11": {
+  "setName": "拡張パック「ミラクルツイン」",
+  "title": "ミラクルツイン",
+  "cards": [
+   "098/094"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/SM11/036978_P_MYUUTSUMYUUGX.jpg"
+ },
+ "sm11a": {
+  "setName": "強化拡張パック「リミックスバウト」",
+  "title": "リミックスバウト",
+  "cards": [
+   "068/064"
+  ]
+ },
+ "sm11b": {
+  "setName": "強化拡張パック「ドリームリーグ」",
+  "title": "ドリームリーグ",
+  "cards": [
+   "063/049"
+  ]
+ },
+ "sm12": {
+  "setName": "拡張パック「オルタージェネシス」",
+  "title": "オルタージェネシス",
+  "cards": [
+   "100/095"
+  ]
+ },
+ "sm12a": {
+  "setName": "ハイクラスパック「TAG TEAM GX タッグオールスターズ」",
+  "title": "タッグオールスターズ",
+  "cards": [
+   "192/173"
+  ],
+  "also": [
+   "TAG TEAM GX タッグオールスターズ (ミラー仕様)"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/SM12a/037460_T_KANKOUKYAKU.jpg"
+ },
  "s1w": {
   "setName": "拡張パック「ソード」",
   "title": "ソード",

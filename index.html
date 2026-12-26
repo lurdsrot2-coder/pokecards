@@ -1931,7 +1931,7 @@ function _bannerHTML(){
   const set=db.cards.filter(c=>c.setName===fs.title&&!c.hidden);   // 収集率はいま見ている弾（ミラー版ならミラー版）
   const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&c.cardNumber===n)).filter(c=>c&&(c.customImage||c.image));
   const k=ks[0];
-  const src=k&&(k.customImage||k.image);
+  const src=k&&(b.img||k.customImage||k.image);   // img は晴れる屋2から画像が消えたカードの表示用
   return `<div class="pkb"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
     +(src?`<button class="pkb-c" data-act="bannercard" data-id="${esc(k.id)}" data-next="${esc(ks.slice(1).map(c=>c.id).join(','))}" title="${esc(k.name)}"><img src="${esc(_thumb(src,320))}" alt="${esc(k.name)}" onerror="_bannerNext(this)"></button>`:'')
     +(set.length?`<div class="pkb-r">${_bannerRate(set)}</div>`:'')
@@ -2606,7 +2606,7 @@ const _ttlPanel=(()=>{
     if(want.size) for(const c of db.cards){const k=c.setName+'|'+c.cardNumber; if(want.has(k)&&!found.has(k)) found.set(k,c);}
     const row=i=>`<div class="tp-t${i.on?' sel':''}" data-v="${esc(i.v)}"><span>${esc(i.t)}</span><span>${esc(i.bar)}</span></div>`;
     const pic=i=>{
-      const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(c.customImage||c.image);
+      const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(i.b.img||c.customImage||c.image);
       const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
       return `<div class="tp-b${i.on?' sel':''}" data-v="${esc(i.v)}" title="${esc(i.t)}">`
         +`<img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.t)}" loading="lazy">`
