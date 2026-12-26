@@ -15,11 +15,51 @@ FONT = 'C:/Windows/Fonts/HGRSGU.TTC'
 W, H, S = 1200, 300, 2          # 出力サイズと、描くときの倍率
 
 # cards は看板カード（アプリが重ねる）。カード番号で、画像が切れていたら次の候補を使う
+def pack(name, card, motif, dark, mid, hot, kind='拡張パック', **kw):
+    """also はミラー版など、同じバナーを出す収録タイトル"""
+    return dict(setName=f'{kind}「{name}」', title=name, kind=kind, cards=[card],
+                motif=motif, dark=dark, mid=mid, hot=hot, **kw)
+
+
+KYO, HI = '強化拡張パック', 'ハイクラスパック'
 PACKS = {
-    'sv8': dict(setName='拡張パック「超電ブレイカー」', title='超電ブレイカー',
-                kind='拡張パック', code='SV8', cards=['132/106'], motif='bolt',
-                dark=(10, 12, 48), mid=(38, 44, 150), hot=(255, 214, 20), seed=8),
+    'sv1s': pack('スカーレットex', '103/078', 'wind', (44, 6, 14), (170, 24, 34), (255, 150, 70)),
+    'sv1v': pack('バイオレットex', '102/078', 'tech', (24, 8, 54), (92, 40, 168), (206, 150, 255)),
+    'sv1a': pack('トリプレットビート', '096/073', 'leaf', (6, 36, 26), (24, 120, 70), (190, 245, 90), KYO),
+    'sv2p': pack('スノーハザード', '093/071', 'snow', (8, 26, 62), (40, 110, 190), (190, 240, 255)),
+    'sv2d': pack('クレイバースト', '096/071', 'rock', (40, 20, 12), (140, 74, 36), (255, 190, 90)),
+    'sv2a': pack('ポケモンカード151', '201/165', 'star', (14, 20, 60), (150, 26, 50), (255, 205, 80), KYO,
+                 also=['ポケモンカード151 (マスターボールミラー)', 'ポケモンカード151 (モンスターボールミラー)']),
+    'sv3': pack('黒炎の支配者', '134/108', 'flame', (12, 8, 16), (84, 18, 30), (255, 140, 40)),
+    'sv3a': pack('レイジングサーフ', '085/062', 'wave', (4, 32, 60), (10, 120, 160), (120, 245, 235), KYO),
+    'sv4k': pack('古代の咆哮', '090/066', 'rock', (36, 8, 12), (128, 34, 24), (255, 160, 70)),
+    'sv4m': pack('未来の一閃', '089/066', 'tech', (6, 20, 48), (22, 84, 170), (110, 235, 255)),
+    'sv4a': pack('シャイニートレジャーex', '349/190', 'star', (36, 8, 50), (150, 40, 120), (255, 222, 110), HI,
+                 also=['ハイクラスパック「シャイニートレジャーex」(ミラー仕様)']),
+    'sv5k': pack('ワイルドフォース', '095/071', 'wind', (34, 22, 6), (150, 84, 14), (255, 214, 80)),
+    'sv5m': pack('サイバージャッジ', '094/071', 'tech', (30, 6, 44), (150, 26, 130), (120, 240, 255)),
+    'sv5a': pack('クリムゾンヘイズ', '090/066', 'swirl', (38, 4, 18), (150, 18, 52), (255, 140, 130), KYO),
+    'sv6': pack('変幻の仮面', '130/101', 'leaf', (6, 40, 44), (20, 126, 112), (170, 255, 190)),
+    'sv6a': pack('ナイトワンダラー', '090/064', 'swirl', (14, 8, 42), (76, 40, 140), (230, 140, 255), KYO),
+    'sv7': pack('ステラミラクル', '130/102', 'crystal', (8, 24, 66), (50, 90, 200), (160, 240, 255)),
+    'sv7a': pack('楽園ドラゴーナ', '091/064', 'wave', (30, 14, 66), (210, 70, 130), (255, 214, 130), KYO),
+    'sv8': pack('超電ブレイカー', '132/106', 'bolt', (10, 12, 48), (38, 44, 150), (255, 214, 20),
+                seed=8, low=(255, 145, 9)),
+    'sv8a': pack('テラスタルフェスex', '217/187', 'crystal', (18, 12, 44), (96, 60, 170), (255, 226, 130), HI,
+                 also=['ハイクラスパック「テラスタルフェスex」(マスターボールミラー)',
+                       'ハイクラスパック「テラスタルフェスex」(モンスターボールミラー)']),
+    'sv9': pack('バトルパートナーズ', '126/100', 'star', (50, 12, 46), (206, 70, 130), (255, 205, 225)),
+    'sv9a': pack('熱風のアリーナ', '086/063', 'flame', (50, 14, 6), (190, 60, 16), (255, 214, 90), KYO),
+    'sv10': pack('ロケット団の栄光', '125/098', 'bolt', (12, 8, 20), (74, 26, 96), (255, 90, 110)),
+    'sv11b': pack('ブラックボルト', '169/086', 'bolt', (4, 6, 14), (18, 44, 92), (100, 210, 255),
+                  also=['ブラックボルト (マスターボールミラー)', 'ブラックボルト (モンスターボールミラー)']),
+    'sv11w': pack('ホワイトフレア', '168/086', 'flame', (58, 34, 40), (200, 150, 140), (255, 246, 214), low=(255, 150, 90),
+                  also=['ホワイトフレア (マスターボールミラー)', 'ホワイトフレア (モンスターボールミラー)']),
 }
+for _i, (_k, _v) in enumerate(PACKS.items()):
+    _v.setdefault('code', _k.upper())
+    _v.setdefault('seed', 100 + _i)
+    _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
 
 
 def lerp(a, b, t):
@@ -91,6 +131,210 @@ def bolts(im, p, rnd):
     return Image.composite(Image.new('RGB', im.size, (255, 253, 225)), im, core.filter(ImageFilter.GaussianBlur(.6 * S)))
 
 
+def glow(im, p, core, r=9, power=.75, white=.8):
+    """線や面を、弾の色でにじませながら光らせて重ねる"""
+    g = core.filter(ImageFilter.GaussianBlur(r * S)).point(lambda v: min(255, int(v * power * 1.6)))
+    im = Image.composite(Image.new('RGB', im.size, p['hot']), im, g)
+    return Image.composite(Image.new('RGB', im.size, lerp(p['hot'], (255, 255, 255), white)), im, core)
+
+
+def dots(d, rnd, n, lo, hi):
+    for _ in range(n):
+        x, y, r = rnd.uniform(.3, 1) * W * S, rnd.uniform(0, 1) * H * S, rnd.uniform(lo, hi) * S
+        d.ellipse([x - r, y - r, x + r, y + r], fill=rnd.randint(110, 240))
+
+
+def layer(im):
+    m = Image.new('L', im.size, 0)
+    return m, ImageDraw.Draw(m)
+
+
+def flame(im, p, rnd):
+    for row in range(3):                                   # 奥から手前へ、下から立ちのぼる炎
+        m, d = layer(im)
+        for _ in range(17):
+            x, w, h = rnd.uniform(.34, 1.04) * W * S, rnd.uniform(26, 60) * S, rnd.uniform(110, 290 - row * 60) * S
+            ph, sway = rnd.uniform(0, 6), rnd.uniform(12, 34) * S
+            lft, rgt = [], []
+            for i in range(25):
+                t = i / 24
+                cx = x + math.sin(ph + t * 4) * sway * t
+                hw = w * (1 - t) ** .8 * (.72 + .28 * math.sin(ph + t * 7))
+                y = H * S + 12 * S - h * t
+                lft.append((cx - hw, y)); rgt.append((cx + hw, y))
+            d.polygon(lft + rgt[::-1], fill=rnd.randint(70, 130))
+        m = m.filter(ImageFilter.GaussianBlur((7 - row * 2) * S))
+        im = Image.composite(Image.new('RGB', im.size, lerp(p['mid'], p['hot'], .45 + row * .27)), im, m)
+    m, d = layer(im)
+    dots(d, rnd, 60, .7, 2.6)
+    return glow(im, p, m, 4)
+
+
+def wave(im, p, rnd):
+    for row in range(5):
+        m, d = layer(im)
+        base, amp, ln, ph = (.42 + row * .13) * H * S, (34 - row * 4) * S, rnd.uniform(230, 340) * S, rnd.uniform(0, 6)
+        top = []
+        for x in range(0, W * S + 8, 8):
+            a = x / ln * math.tau + ph
+            top.append((x, base - amp * (math.sin(a) + .35 * math.sin(2 * a + 1)) * min(1, x / (W * S * .6))))
+        d.polygon(top + [(W * S, H * S), (0, H * S)], fill=95)
+        im = Image.composite(Image.new('RGB', im.size, lerp(p['mid'], p['hot'], .2 + row * .1)), im, m)
+        m, d = layer(im)
+        d.line(top, fill=210, width=3 * S)
+        im = glow(im, p, m, 5, .5)
+    m, d = layer(im)
+    dots(d, rnd, 60, 1, 4)
+    return glow(im, p, m, 4, .4)
+
+
+def snow(im, p, rnd):
+    m, d = layer(im)
+    for _ in range(15):
+        x, y, r, a0 = rnd.uniform(.4, 1) * W * S, rnd.uniform(0, 1) * H * S, rnd.uniform(14, 48) * S, rnd.uniform(0, 1)
+        for k in range(6):
+            a = a0 + k * math.tau / 6
+            d.line([(x, y), (x + r * math.cos(a), y + r * math.sin(a))], fill=225, width=int(2.4 * S))
+            for t in (.45, .7):
+                q = (x + r * t * math.cos(a), y + r * t * math.sin(a))
+                for sg in (-1, 1):
+                    d.line([q, (q[0] + r * .28 * math.cos(a + sg * .95), q[1] + r * .28 * math.sin(a + sg * .95))],
+                           fill=225, width=int(1.8 * S))
+    dots(d, rnd, 90, .8, 3)
+    return glow(im, p, m, 6, .55)
+
+
+def leaf(im, p, rnd):
+    for row in range(2):
+        m, d = layer(im)
+        for _ in range(24):
+            a, dist = rnd.uniform(0, math.tau), rnd.uniform(50, 560) * S
+            x, y = W * S * .84 + dist * math.cos(a), H * S * .5 + dist * .42 * math.sin(a)
+            r, th = rnd.uniform(16, 44) * S, a + rnd.uniform(.9, 1.7)
+            pts = []
+            for i in range(41):                            # 両端のとがった葉の形
+                t = i / 20
+                u, v = (1 - 2 * t, math.sin(t * math.pi) * .34) if t <= 1 else (2 * t - 3, -math.sin((t - 1) * math.pi) * .34)
+                pts.append((x + r * (u * math.cos(th) - v * math.sin(th)), y + r * (u * math.sin(th) + v * math.cos(th))))
+            d.polygon(pts, fill=rnd.randint(90, 215))
+        im = glow(im, p, m.filter(ImageFilter.GaussianBlur((3 - row * 2.4) * S)), 8, .35, .1 + row * .3)
+    return im
+
+
+def shards(rnd, n, lo, hi):
+    """中心から飛び散る、とがったかけら"""
+    for _ in range(n):
+        a, dist, r = rnd.uniform(0, math.tau), rnd.uniform(60, 620) * S, rnd.uniform(lo, hi) * S
+        x, y = W * S * .84 + dist * math.cos(a), H * S * .5 + dist * .5 * math.sin(a)
+        yield [(x + r * rnd.uniform(.5, 1) * math.cos(a + k * math.tau / 5) * (1.7 if k == 0 else 1),
+                y + r * rnd.uniform(.5, 1) * math.sin(a + k * math.tau / 5)) for k in range(5)]
+
+
+def rock(im, p, rnd):
+    for q in shards(rnd, 60, 10, 46):
+        cx, cy = sum(x for x, _ in q) / 5, sum(y for _, y in q) / 5
+        d = ImageDraw.Draw(im)
+        for k in range(5):                                 # 面ごとに明るさを変えて立体に見せる
+            d.polygon([q[k], q[(k + 1) % 5], (cx, cy)], fill=lerp(p['dark'], lerp(p['mid'], p['hot'], .5), .15 + .2 * k))
+    m, d = layer(im)
+    for k in range(9):                                     # 地割れの光
+        a = k * math.tau / 9 + rnd.uniform(-.2, .2)
+        o = (W * S * .84, H * S * .5)
+        d.line(bolt_path(o, (o[0] + 520 * S * math.cos(a), o[1] + 520 * S * math.sin(a)), rnd, .12), fill=200, width=2 * S)
+    dots(d, rnd, 70, .8, 3)
+    return glow(im, p, m, 7, .6)
+
+
+def star(im, p, rnd):
+    m, d = layer(im)
+    for _ in range(26):
+        x, y, r = rnd.uniform(.36, 1) * W * S, rnd.uniform(0, 1) * H * S, rnd.uniform(9, 52) * S
+        q = []
+        for k in range(8):
+            a, rr = k * math.tau / 8, r if k % 2 == 0 else r * .13
+            q.append((x + rr * math.cos(a), y + rr * math.sin(a)))
+        d.polygon(q, fill=rnd.randint(150, 250))
+    dots(d, rnd, 130, .6, 2.6)
+    return glow(im, p, m, 8, .6)
+
+
+def crystal(im, p, rnd):
+    cols, rows, g = 15, 5, {}
+    for i in range(cols + 1):
+        for k in range(rows + 1):
+            g[i, k] = ((.34 + .7 * i / cols + rnd.uniform(-.018, .018)) * W * S,
+                       ((k / rows) * 1.2 - .1 + rnd.uniform(-.07, .07)) * H * S)
+    tints = [p['hot'], (255, 170, 215), (165, 215, 255), (190, 255, 220), (255, 255, 255)]
+    over = im.copy()
+    d = ImageDraw.Draw(over)
+    m, dl = layer(im)
+    for i in range(cols):
+        for k in range(rows):
+            a, b, c, e = g[i, k], g[i + 1, k], g[i, k + 1], g[i + 1, k + 1]
+            for t in ((a, b, c), (b, e, c)):
+                d.polygon(t, fill=lerp(p['mid'], rnd.choice(tints), rnd.uniform(.05, .85) * (.35 + .65 * i / cols)))
+                dl.line(list(t) + [t[0]], fill=int(40 + 130 * i / cols), width=S)
+    im = Image.blend(im, over, .55)
+    dots(dl, rnd, 40, .8, 2.6)
+    return glow(im, p, m, 5, .35)
+
+
+def tech(im, p, rnd):
+    m, d = layer(im)
+    o = (W * S * .84, H * S * .5)
+    for r in range(70, 640, 34):
+        a = rnd.uniform(0, 360)
+        for _ in range(3):
+            ln = rnd.uniform(30, 100)
+            d.arc([o[0] - r * S, o[1] - r * S, o[0] + r * S, o[1] + r * S], a, a + ln, fill=rnd.randint(70, 230),
+                  width=rnd.choice((1, 2, 5)) * S)
+            a += ln + rnd.uniform(14, 60)
+    for _ in range(16):                                    # 回路のような折れ線
+        x, y = rnd.uniform(.4, .95) * W * S, rnd.uniform(0, 1) * H * S
+        q = [(x, y)]
+        for k in range(4):
+            x, y = (x + rnd.uniform(30, 90) * S, y) if k % 2 == 0 else (x + 18 * S, y + rnd.choice((-18, 18)) * S)
+            q.append((x, y))
+        d.line(q, fill=150, width=S)
+        d.ellipse([x - 3 * S, y - 3 * S, x + 3 * S, y + 3 * S], fill=240)
+    return glow(im, p, m, 6, .5)
+
+
+def swirl(im, p, rnd):
+    m, d = layer(im)
+    o = (W * S * .84, H * S * .5)
+    for k in range(9):
+        a0, w = k * math.tau / 9 + rnd.uniform(-.2, .2), rnd.uniform(5, 15)
+        q = [(o[0] + 26 * S * math.exp(.62 * t) * math.cos(a0 + t) * 1.25,
+              o[1] + 26 * S * math.exp(.62 * t) * math.sin(a0 + t)) for t in [i / 16 for i in range(90)]]
+        for i, (u, v) in enumerate(zip(q, q[1:])):
+            d.line([u, v], fill=int(60 + 110 * (1 - i / 90)), width=max(1, int(w * S * (i / 45 + .15))))
+    im = glow(im, p, m.filter(ImageFilter.GaussianBlur(5 * S)).point(lambda v: int(v * .6)), 12, .4, .15)
+    m, d = layer(im)
+    dots(d, rnd, 80, .7, 2.8)
+    return glow(im, p, m, 5, .5)
+
+
+def wind(im, p, rnd):
+    m, d = layer(im)
+    for _ in range(46):                                    # 右奥へ吸い込まれる疾走線
+        y0, x0, ln = rnd.uniform(-.3, 1.3) * H * S, rnd.uniform(.2, .8) * W * S, rnd.uniform(180, 620) * S
+        w = rnd.uniform(1.5, 9) * S
+        up, dn = [], []
+        for i in range(31):
+            t = i / 30
+            x, y = x0 + ln * t, y0 + (H * S * .5 - y0) * .5 * t * t + math.sin(t * 3) * 16 * S
+            hw = w * math.sin(math.pi * t) * .5
+            up.append((x, y - hw)); dn.append((x, y + hw))
+        d.polygon(up + dn[::-1], fill=rnd.randint(60, 220))
+    dots(d, rnd, 40, .8, 2.6)
+    return glow(im, p, m, 6, .5)
+
+
+MOTIF = dict(bolt=bolts, flame=flame, wave=wave, snow=snow, leaf=leaf, rock=rock, star=star,
+             crystal=crystal, tech=tech, swirl=swirl, wind=wind)
+
+
 def shade_left(im, p):
     """文字の後ろだけ落として読みやすくする"""
     m = Image.new('L', (W, 1))
@@ -100,8 +344,11 @@ def shade_left(im, p):
 
 
 def title(im, p):
-    f = ImageFont.truetype(FONT, 116 * S)
     x0, yb, maxw = 46 * S, 196 * S, int(W * S * .665)
+    size = 116                                             # 長い名前は字を少し小さくしてから横に詰める
+    while size > 88 and ImageFont.truetype(FONT, size * S).getlength(p['title']) * .84 > maxw:
+        size -= 2
+    f = ImageFont.truetype(FONT, size * S)
     probe = Image.new('L', (W * S * 2, H * S), 0)
     ImageDraw.Draw(probe).text((x0, yb), p['title'], font=f, fill=255, anchor='ls')
     l, t, r, b = probe.getbbox()
@@ -126,7 +373,7 @@ def title(im, p):
     for y in range(H * S):
         u = max(0, min(1, (y - t) / max(1, b - t)))
         ramp.putpixel((0, y), lerp((255, 255, 255), lerp(p['hot'], (255, 255, 255), .3), u) if u < .52
-                      else lerp(p['hot'], lerp(p['hot'], (255, 90, 0), .55), (u - .52) / .48))
+                      else lerp(p['hot'], p['low'], (u - .52) / .48))
     im.paste(ramp.resize(im.size), (0, 0), base)
 
     d = ImageDraw.Draw(im)                                 # 上の小見出し
@@ -141,18 +388,18 @@ def title(im, p):
 def make(sid):
     p = PACKS[sid]
     rnd = random.Random(p['seed'])
-    im = shade_left(bolts(rays(background(p), p, rnd), p, rnd), p)
+    im = shade_left(MOTIF[p['motif']](rays(background(p), p, rnd), p, rnd), p)
     im = title(im, p).resize((W, H), Image.LANCZOS)
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, sid + '.webp')
     im.save(path, quality=88, method=6)
     print(sid, os.path.getsize(path) // 1024, 'KB')
-    return im
 
 
 if __name__ == '__main__':
-    for sid in (sys.argv[1:] or PACKS):
-        make(sid)
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as ex:
+        list(ex.map(make, sys.argv[1:] or PACKS))
     with open(os.path.join(OUT, 'index.json'), 'w', encoding='utf-8') as fp:
-        json.dump({k: {'setName': v['setName'], 'title': v['title'], 'cards': v['cards']}
+        json.dump({k: {n: v[n] for n in ('setName', 'title', 'cards', 'also') if n in v}
                    for k, v in PACKS.items()}, fp, ensure_ascii=False, indent=1)

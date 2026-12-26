@@ -1857,7 +1857,7 @@ function _attachGridObserver(cards){
 let _banners=null;
 fetch('docs/banners/index.json').then(r=>r.ok?r.json():null).then(j=>{
   if(!j) return;
-  _banners=new Map(Object.entries(j).map(([id,v])=>[v.setName,{id,...v}]));
+  _banners=new Map(Object.entries(j).flatMap(([id,v])=>[v.setName,...(v.also||[])].map(n=>[n,{id,...v}])));
   if(!fs.title||!_viewIds) return;           // 先に一覧が出ていたら、バナーだけ足す
   const g=document.getElementById('grid');
   if(g.querySelector('.ci')&&!g.querySelector('.pkb')) g.insertAdjacentHTML('afterbegin',_bannerHTML());
@@ -1887,8 +1887,8 @@ async function _bannerNext(im){
 function _bannerHTML(){
   const b=_banners&&fs.title&&_banners.get(fs.title);
   if(!b) return '';
-  const set=db.cards.filter(c=>c.setName===b.setName&&!c.hidden);
-  const ks=(b.cards||[]).map(n=>set.find(c=>c.cardNumber===n)).filter(c=>c&&(c.customImage||c.image));
+  const set=db.cards.filter(c=>c.setName===fs.title&&!c.hidden);   // 収集率はいま見ている弾（ミラー版ならミラー版）
+  const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&c.cardNumber===n)).filter(c=>c&&(c.customImage||c.image));
   const k=ks[0];
   const src=k&&(k.customImage||k.image);
   return `<div class="pkb"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
@@ -5873,8 +5873,10 @@ function _looksLikeStructuredImg(url){
 }
 /* ---- 画像リンク切れの自動修復 ----
    一覧で画像の読み込みに失敗したカードだけを、その場で晴れる屋2から取り直す。
-   ・対象は hareruya2- のカードのみ／1セッション1回だけ試す（無限リトライ防止）
-   ・同時1件・間隔300ms。3回続けて弾かれたら1分休む（アクセス制限対策）
+   ・対象は hareruya2- のカードのみ／1セッション3回まで（無限リトライ防止）
+   ・同じ弾がまとまって切れていたら、弾の一覧を1回読んで一気に直す
+   ・残りは同時3件で、いま画面に見えているカードから先に取る
+   ・弾かれたら順番待ちを残したまま休み、自動で再開する（アクセス制限対策）
    ・価格は触らない（時価は「時価更新」ボタンの担当のまま）                        */
 // 自動修復専用の保存。晴れる屋2から取り直しただけの派生データなので、
 // 同期の送信キューには載せない。載せると「送信待ちがある間は自動取得しない」という
@@ -5886,10 +5888,13 @@ function _saveLocalOnly(){
   _localSaveTimer=setTimeout(()=>{_localSaveTimer=null;_doSave();},1500);
 }
 const _fixTried=new Set();
+const _fixCount=new Map();   // カードごとの試した回数
 const _fixQ=[];
-let _fixRunning=false;
-let _fixFails=0;        // 連続失敗数
-let _fixPauseUntil=0;   // 晴れる屋2にアクセス制限をかけられたら、しばらく自動修復を止める
+const _fixSets=new Map();    // 弾の一覧（弾ごとに1回だけ読む）。一覧が無い弾は null
+let _fixRunning=false, _fixTimer=null;
+let _fixFails=0;             // 連続失敗数
+let _fixPause=15000;         // 弾かれたときに休む時間。続くほど延ばす（最長2分）
+let _fixDead=null;           // 廃番と分かっているカード（「画像直し」と共通の記録）
 // 一覧のカード画像だけを差し替える（全再描画しないので、＋/－の操作を邪魔しない）
 function _patchCardImg(c){
   const ci=document.querySelector(`.ci[data-id="${CSS.escape(c.id)}"]`);
@@ -5907,10 +5912,13 @@ function _imgFail(el){
   el.outerHTML='<span>🃏</span>';
   if(!id||!id.startsWith('hareruya2-'))return;
   if(_fixTried.has(id))return;
-  if(Date.now()<_fixPauseUntil)return;        // 休止中
   if(_fixQ.length>200)return;                 // 溜めすぎない
   const c=getCard(id); if(!c)return;
-  _fixTried.add(id); _fixQ.push(id); _drainFixQ();
+  if(!_fixDead)_fixDead=_deadImgLoad();
+  if((_fixDead[id]||0)>Date.now()-DEADIMG_DAYS*86400000)return;   // 廃番。取りに行っても無い
+  _fixTried.add(id); _fixQ.push(id);
+  // 同じ画面の失敗はほぼ同時に届くので、少しだけ待ってまとめて処理する
+  if(!_fixRunning&&!_fixTimer)_fixTimer=setTimeout(()=>{_fixTimer=null;_drainFixQ();},80);
 }
 // 戻り値: {p:商品 or null, retry:true なら「今は取れなかっただけ」＝あとでもう一度試してよい}
 // 注: 廃番(404)もアクセス制限も、ブラウザにはCORSエラーとして返る（見分けがつかない）。
@@ -5923,36 +5931,83 @@ async function _hare2Product(numId){
     return{p:null,retry:(r.status===503||r.status===429)};
   }catch(e){return{p:null,retry:true};}
 }
+// 弾の一覧から「カードid → 今の画像URL」を作る。一覧が無い弾は null
+function _hare2SetImgs(setId){
+  const h=(setId||'').toLowerCase();
+  if(!/^[a-z0-9_-]+$/.test(h))return Promise.resolve(null);
+  if(!_fixSets.has(h))_fixSets.set(h,(async()=>{
+    const m=new Map();
+    try{
+      for(let page=1;page<=3;page++){
+        const r=await fetch(`https://www.hareruya2.com/collections/${h}/products.json?limit=250&page=${page}`,{cache:'no-store'});
+        if(!r.ok)break;
+        const ps=(await r.json()).products||[];
+        for(const p of ps){const im=_normImg(((p.images||[])[0]||{}).src||''); if(im)m.set('hareruya2-'+p.id,im);}
+        if(ps.length<250)break;
+      }
+    }catch(e){}
+    return m.size?m:null;
+  })());
+  return _fixSets.get(h);
+}
+// 順番待ちから次の1枚を選ぶ。画面に見えているものが先、次に近いもの。
+// もう一覧に出ていないカードは後回しにせず外す（次に表示されたときにまた拾う）
+function _fixNext(){
+  const mid=(window.innerHeight||800)/2;
+  let best=-1,bd=Infinity;
+  for(let i=0;i<_fixQ.length;i++){
+    const ci=document.querySelector(`.ci[data-id="${CSS.escape(_fixQ[i])}"]`);
+    if(!ci){_fixTried.delete(_fixQ[i]);_fixQ.splice(i--,1);continue;}
+    const r=ci.getBoundingClientRect(), d=Math.abs((r.top+r.bottom)/2-mid);
+    if(d<bd){bd=d;best=i;}
+  }
+  return best<0?null:_fixQ.splice(best,1)[0];
+}
 async function _drainFixQ(){
   if(_fixRunning)return;
   _fixRunning=true;
-  let fixed=0;
-  while(_fixQ.length){
-    const id=_fixQ.shift();
-    const c=getCard(id);
-    let cool=300;
-    if(c){
+  let fixed=0, deadNew=false, paused=false;
+  const put=(c,im)=>{
+    if(im!==c.image){c.image=im;fixed++;}
+    _patchCardImg(c);        // URLが同じなら電波の問題だったということ。読み直すだけ
+    _fixFails=0; _fixPause=15000;
+  };
+  // ① 同じ弾が5枚以上切れていたら、弾の一覧でまとめて直す
+  const bySet=new Map();
+  for(const id of _fixQ){const c=getCard(id); if(c&&c.setId)bySet.set(c.setId,(bySet.get(c.setId)||0)+1);}
+  await _runPool([...bySet].filter(([,n])=>n>=5).map(([h])=>h),async h=>{
+    const m=await _hare2SetImgs(h); if(!m)return;
+    // いま並んでいないカードのURLも一緒に新しくする（スクロールしたときに最初から出る）。自分で入れた画像は触らない
+    for(const c of db.cards){
+      if(c.setId!==h||!m.has(c.id))continue;
+      const qi=_fixQ.indexOf(c.id);
+      if(qi>=0){_fixQ.splice(qi,1);put(c,m.get(c.id));}
+      else if(!((c.customImage||'').trim())&&c.image!==m.get(c.id)){c.image=m.get(c.id);fixed++;}
+    }
+  },2);
+  // ② 残りは1枚ずつ、同時3件
+  const work=async()=>{
+    let id;
+    while(!paused&&(id=_fixNext())){
+      const c=getCard(id); if(!c)continue;
       const {p,retry}=await _hare2Product(id.slice(10));
       const im=p?_normImg((p.images&&p.images[0]&&p.images[0].src)||''):'';
-      if(im&&im!==c.image){
-        c.image=im;
-        const i=db.cards.findIndex(x=>x.id===c.id); if(i>=0)db.cards[i]=c;
-        _patchCardImg(c);
-        fixed++;
-        _fixFails=0;
-      }else if(retry){
-        _fixTried.delete(id);   // 通信エラー/アクセス制限。次に表示されたときにまた試す
-        cool=1200;              // 続けて叩かず少し待つ
-        // 連続で弾かれるのはアクセス制限。これ以上叩かず1分休む（次の描画でまた拾い直す）
-        if(++_fixFails>=3){_fixPauseUntil=Date.now()+60000;_fixQ.length=0;break;}
-      }else{
-        _fixFails=0;            // 廃番(404)は「サーバは応答している」ので失敗に数えない
-      }
+      if(im){put(c,im);continue;}
+      if(!retry){_fixFails=0;_fixDead[id]=Date.now();deadNew=true;continue;}   // 廃番(404)
+      const n=(_fixCount.get(id)||0)+1; _fixCount.set(id,n);
+      if(n<3)_fixQ.push(id);           // 通信エラー/アクセス制限。順番待ちに戻す
+      if(++_fixFails>=3)paused=true;
+      else await new Promise(r=>setTimeout(r,800));
     }
-    await new Promise(r=>setTimeout(r,cool));
-  }
-  _fixRunning=false;
+  };
+  await Promise.all([work(),work(),work()]);
+  if(deadNew){const m=_deadImgLoad(); for(const k in _fixDead)m[k]=Math.max(m[k]||0,_fixDead[k]); _deadImgSave(m);}
   if(fixed)_saveLocalOnly();   // 端末内にだけ保存（同期は起こさない）
+  _fixRunning=false;
+  if(_fixQ.length&&!_fixTimer){
+    _fixTimer=setTimeout(()=>{_fixTimer=null;_fixFails=0;_drainFixQ();},paused?_fixPause:80);
+    if(paused)_fixPause=Math.min(120000,_fixPause*2);
+  }
 }
 // 古い順に並べる。所持しているカードを先に直す（見ている数字がまず正しくなるように）
 function _repriceOrder(list){
@@ -6061,9 +6116,18 @@ async function fixAllImages(){
     if(!im){gone++;dead[c.id]=Date.now();return;}
     if(im!==c.image){c.image=im;fixed++;_patchCardImg(c);}
   };
+  const brokenBySet=new Map();
+  for(const c of broken)if(c.setId)brokenBySet.set(c.setId,(brokenBySet.get(c.setId)||0)+1);
+  await _runPool([...brokenBySet].filter(([,n])=>n>=5).map(([h])=>h),async h=>{
+    if(!_repairAbort)await _hare2SetImgs(h);
+  },2);
   await _runPool(broken,async c=>{
     if(_repairAbort)return;
-    await repair(c); k++;
+    const sm=_fixSets.has((c.setId||'').toLowerCase())?await _hare2SetImgs(c.setId):null;
+    const si=sm&&sm.get(c.id);
+    if(si&&si!==c.image){c.image=si;fixed++;_patchCardImg(c);}
+    else await repair(c);
+    k++;
     if(k%5===0){_progSet(k,broken.length,'画像を取り直し中');
       _setSyncStatus('syncing','画像 '+k+'/'+broken.length+'（'+fixed+'件）');}
     // 途中経過は端末内にだけ保存する（ここで saveDb() を呼ぶと16MBの全体送信が走る）
