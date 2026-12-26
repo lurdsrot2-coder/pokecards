@@ -1866,9 +1866,19 @@ function _bannerRate(set){
   const own=set.filter(c=>c.owned>0).length;
   return `${own} / ${set.length}種　${Math.floor(own/set.length*100)}%`;
 }
-// 看板カードの画像が切れていたら、次の候補に替える。全部だめなら枠ごと消す
-function _bannerNext(im){
-  const btn=im.parentNode, ids=(btn.dataset.next||'').split(',').filter(Boolean);
+// 看板カードの画像が切れていたら、同じカードの最新画像を晴れる屋2から取って見せる（表示だけ。保存はしない）。
+// それも無ければ次の候補に替え、全部だめなら枠ごと消す
+async function _bannerNext(im){
+  const btn=im.parentNode, id=btn.dataset.id;
+  if(btn.dataset.tried!==id && id.startsWith('hareruya2-')){
+    btn.dataset.tried=id;
+    try{
+      const r=await fetch('https://www.hareruya2.com/products/'+id.slice(10)+'.json',{cache:'no-store'});
+      const src=r.ok&&_normImg((((await r.json()).product.images||[])[0]||{}).src||'');
+      if(src){ im.src=_thumb(src,320); return; }
+    }catch(e){}
+  }
+  const ids=(btn.dataset.next||'').split(',').filter(Boolean);
   const c=ids.length&&getCard(ids.shift());
   if(!c){ btn.remove(); return; }
   btn.dataset.next=ids.join(','); btn.dataset.id=c.id; btn.title=im.alt=c.name||'';
