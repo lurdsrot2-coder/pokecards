@@ -393,6 +393,8 @@ def make(sid):
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, sid + '.webp')
     im.save(path, quality=88, method=6)
+    os.makedirs(os.path.join(OUT, 's'), exist_ok=True)     # タイトル一覧に並べる小さい版
+    im.resize((480, 120), Image.LANCZOS).save(os.path.join(OUT, 's', sid + '.webp'), quality=84, method=6)
     print(sid, os.path.getsize(path) // 1024, 'KB')
 
 

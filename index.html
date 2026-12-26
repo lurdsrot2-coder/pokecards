@@ -232,6 +232,25 @@ body.progging #grid{padding-bottom:64px}
 #serpanel .sp-ck{flex:0 0 12px;text-align:center;color:#ff88ff}
 #serpanel .sp-nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #serpanel .sp-bar{flex:0 0 auto;font-size:9.5px;color:var(--sub);white-space:pre;letter-spacing:0}
+/* 収録タイトルの一覧。バナーのある弾は絵で、無い弾は今までどおり文字で並べる */
+#ttlpanel{position:fixed;z-index:3000;display:none;background:#0a0a20;border:1px solid rgba(255,230,0,.45);
+  border-radius:6px;box-shadow:0 12px 34px rgba(0,0,0,.65);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:5px}
+#ttlpanel.open{display:block}
+#ttlpanel .tp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:5px;margin:5px 0}
+#ttlpanel .tp-b{position:relative;aspect-ratio:4/1;border-radius:5px;overflow:hidden;cursor:pointer;background:var(--bg-c2);container-type:inline-size;user-select:none}
+#ttlpanel .tp-b>img{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ttlpanel .tp-b:hover{outline:1px solid var(--cyan)}
+#ttlpanel .tp-b.sel{outline:2px solid var(--gold)}
+#ttlpanel .tp-c{position:absolute;right:6%;top:5%;height:90%;aspect-ratio:63/88;transform:rotate(5deg);filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+#ttlpanel .tp-c img{width:100%;height:100%;object-fit:contain;border-radius:4%;display:block}
+#ttlpanel .tp-r{position:absolute;left:4%;bottom:5%;color:#fff;font-weight:700;font-size:clamp(9px,4.6cqw,14px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
+#ttlpanel .tp-m{position:absolute;left:26%;bottom:6%;color:#fff;font-weight:700;font-size:clamp(8px,4cqw,12px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
+#ttlpanel .tp-p{position:absolute;left:0;bottom:0;height:2px;background:var(--gold)}
+#ttlpanel .tp-t{display:flex;gap:6px;padding:7px 6px;font-size:11px;color:#ffe680;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.05);user-select:none}
+#ttlpanel .tp-t:hover{background:rgba(255,230,0,.1)}
+#ttlpanel .tp-t.sel{background:rgba(255,230,0,.18);font-weight:700}
+#ttlpanel .tp-t span:first-child{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ttlpanel .tp-t span:last-child{flex:0 0 auto;font-size:9.5px;color:var(--sub);white-space:pre}
 /* ── Clear Filter Button ── */
 #btn-clr-filter{display:none;background:rgba(255,80,0,.1);border:1px solid rgba(255,120,0,.5);border-radius:4px;font-size:9px;padding:4px 10px;cursor:pointer;color:rgba(255,160,50,.9);letter-spacing:1px;white-space:nowrap;transition:var(--t);flex-shrink:0}
 #btn-clr-filter.visible{display:inline-block}
@@ -2535,6 +2554,74 @@ const _serPanel=(()=>{
     _modDown=false;   // 1回きり。プルダウンを開いている間はキーを離しても検知できないため
   });
 }
+// 収録タイトルの一覧。標準のプルダウンには画像を入れられないので、代わりにこれを開く。
+// 中身は <select> から作り、選んだら <select> に戻して change を起こす（絞り込みの動きは今までと同じ）
+const _ttlPanel=(()=>{
+  const el=document.createElement('div'); el.id='ttlpanel';
+  document.body.appendChild(el);
+  const sel=document.getElementById('sel-title');
+  let open=false;
+  function place(){
+    const r=sel.getBoundingClientRect(), m=innerWidth<=600;
+    const w=m?innerWidth-12:Math.min(Math.max(r.width,560),innerWidth-16);
+    el.style.left=(m?6:Math.max(8,Math.min(r.left,innerWidth-8-w)))+'px';
+    el.style.top=(r.bottom+4)+'px'; el.style.width=w+'px';
+    el.style.maxHeight=Math.max(200,innerHeight-r.bottom-16)+'px';
+  }
+  function build(){
+    const ban=[], txt=[], order=_banners?[..._banners.keys()]:[];
+    for(const o of sel.options){
+      let t=o.textContent, bar='';
+      const m=t.match(/\s{2,}(\d+%\s[█░]+)$/);
+      if(m){ bar=m[1]; t=t.slice(0,m.index); }
+      const it={v:o.value,t,bar,pct:parseInt(bar)||0,on:o.value===fs.title};
+      const b=_banners&&_banners.get(o.value);
+      if(b) ban.push({...it,b,n:order.indexOf(o.value)}); else txt.push(it);
+    }
+    ban.sort((a,b)=>a.n-b.n);        // 発売順（バナーの登録順）。ミラー版は元の弾のすぐ後ろ
+    // 看板カードは1回の走査でまとめて探す
+    const want=new Set(ban.flatMap(i=>i.b.cards.map(n=>i.b.setName+'|'+n))), found=new Map();
+    if(want.size) for(const c of db.cards){const k=c.setName+'|'+c.cardNumber; if(want.has(k)&&!found.has(k)) found.set(k,c);}
+    const row=i=>`<div class="tp-t${i.on?' sel':''}" data-v="${esc(i.v)}"><span>${esc(i.t)}</span><span>${esc(i.bar)}</span></div>`;
+    const pic=i=>{
+      const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(c.customImage||c.image);
+      const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
+      return `<div class="tp-b${i.on?' sel':''}" data-v="${esc(i.v)}" title="${esc(i.t)}">`
+        +`<img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.t)}" loading="lazy">`
+        +(src?`<span class="tp-c" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,120))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
+        +`<span class="tp-r">${i.pct}%</span>${mir?`<span class="tp-m">${esc(mir)}</span>`:''}<span class="tp-p" style="width:${i.pct}%"></span></div>`;
+    };
+    const top=txt.filter(i=>!i.v||i.v===NONE_VAL), rest=txt.filter(i=>i.v&&i.v!==NONE_VAL);
+    el.innerHTML=top.map(row).join('')+(ban.length?`<div class="tp-g">${ban.map(pic).join('')}</div>`:'')+rest.map(row).join('');
+  }
+  function show(){
+    if(open) return;
+    open=true; build(); el.classList.add('open'); place(); el.scrollTop=0;
+    const s=el.querySelector('.sel'); if(s) s.scrollIntoView({block:'nearest'});
+    addEventListener('scroll',place,true); addEventListener('resize',place);
+  }
+  function hide(){
+    if(!open) return;
+    open=false; el.classList.remove('open');
+    removeEventListener('scroll',place,true); removeEventListener('resize',place);
+  }
+  el.addEventListener('click',e=>{
+    const it=e.target.closest('[data-v]'); if(!it) return;
+    hide(); sel.value=it.dataset.v; sel.dispatchEvent(new Event('change'));
+    window.scrollTo(0,0);
+  });
+  addEventListener('pointerdown',e=>{ if(open&&!el.contains(e.target)&&e.target!==sel) hide(); },true);
+  addEventListener('keydown',e=>{ if(open&&e.key==='Escape'){ e.stopPropagation(); hide(); } },true);
+  // 端末によってプルダウンが開くきっかけが違うので全部で止める（シリーズの複数選択と同じ）
+  let at=0;
+  const tap=e=>{
+    e.preventDefault(); e.stopPropagation(); sel.blur();
+    if(Date.now()-at<400) return;
+    at=Date.now(); open?hide():show();
+  };
+  for(const t of ['pointerdown','mousedown','click']) sel.addEventListener(t,tap);
+  return {show,hide,isOpen:()=>open};
+})();
 document.getElementById('sel-title').addEventListener('change',e=>{
   fs.title=e.target.value;renderCards();
 });
