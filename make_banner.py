@@ -226,23 +226,35 @@ LEGEND = {
     'l3': pack('頂上大激突', 'レックウザ&デオキシスLEGEND:初版', 'rock', (6, 28, 30), (24, 116, 90), (255, 200, 90),
                also=['頂上大激突 (ミラー仕様)']),
 }
-# DPt。絵の seed は 700 番台
+# DPt。絵の seed は 600 番台
 DPT = {
     'pt1': pack('ギンガの覇道', '052/096', 'swirl', (10, 6, 30), (70, 34, 120), (255, 200, 90)),
     'pt2': pack('時の果ての絆', '089/090', 'wave', (6, 30, 66), (20, 120, 190), (255, 230, 110)),
     'pt3': pack('フロンティアの鼓動', '079/100', 'wind', (4, 34, 26), (16, 122, 84), (255, 170, 190)),
     'pt4': pack('アルセウス光臨', '077/090', 'star', (24, 24, 34), (110, 106, 124), (255, 244, 190)),
 }
+# DP。絵の seed は 700 番台。DP1〜DP5はカード番号が無いので名前で指す。DP4とDP5は2つのパックで1つのタイトル
+DP = {
+    'dp1': pack('時空の創造', 'ディアルガ', 'crystal', (6, 14, 44), (30, 84, 170), (190, 220, 255),
+                setName='拡張パック「時空の創造 ダイヤモンド・パールコレクション」'),
+    'dp2': pack('湖の秘密', 'ルカリオLV.X:1ED', 'wave', (6, 26, 54), (24, 100, 160), (255, 190, 110)),
+    'dp3': pack('ひかる闇', 'ダークライLV.X:1ED', 'swirl', (8, 6, 18), (60, 20, 72), (255, 120, 140)),
+    'dp4': pack('夜明けの疾走・月光の追跡', 'リーフィアLV.X:1ED', 'leaf', (14, 22, 50), (60, 110, 90), (255, 224, 140),
+                setName='拡張パック「夜明けの疾走」「月光の追跡」'),
+    'dp5': pack('怒りの神殿・秘境の叫び', 'アグノムLV.X:1ED', 'rock', (32, 12, 26), (120, 50, 74), (150, 210, 255),
+                setName='拡張パック「怒りの神殿」「秘境の叫び」'),
+    'dp6': pack('破空の激闘', '092/092', 'flame', (30, 6, 10), (140, 34, 24), (255, 186, 80)),
+}
 for _v in [*SM.values(), *XY.values(), *BW.values()]:
     if 'img' in _v:
         _v['img'] = OFFICIAL + _v['img']
 for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *enumerate(SM.items(), 200),
                     *enumerate(XY.items(), 300), *enumerate(BW.items(), 400), *enumerate(LEGEND.items(), 500),
-                    *enumerate(DPT.items(), 600)]:
+                    *enumerate(DPT.items(), 600), *enumerate(DP.items(), 700)]:
     _v.setdefault('code', _k.upper())
     _v.setdefault('seed', 100 + _i)
     _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
-PACKS = {**DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
+PACKS = {**DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
 
 
 def lerp(a, b, t):
