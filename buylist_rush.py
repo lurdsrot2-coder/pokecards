@@ -19,6 +19,7 @@
 import urllib.request, urllib.parse, re, io, json, sys, os, time, subprocess
 import unicodedata, statistics, datetime, collections, base64, math
 import concurrent.futures as futures
+from html import unescape as html_unescape
 
 OWNER, REPO = 'lurdsrot2-coder', 'pokecards'
 # 1回の巡回にかけてよい時間。超えたら残りの店は諦めて、取れたぶんで書き出す。
@@ -1744,7 +1745,8 @@ ONLY_OVERRIDE = None     # --watch で「この店だけ」を指定するとき
 SHOP_JA = {'CR': 'ラッシュ', 'TC': 'キャンプ', 'TT': 'トレトク', 'FF': '福福',
            'BW': 'BIGWEB', 'YY': '遊々亭', 'TR': 'トレコロ', 'PB': 'プライスベース',
            'OL': 'オルタ', 'MY': 'マイカ', 'SG': '駿河屋', 'BE': 'Bee本舗',
-           'FA': 'フルアヘッド', 'HB': 'ホビステ', 'CL': 'カードラボ', 'H2': '晴れる屋2'}
+           'FA': 'フルアヘッド', 'HB': 'ホビステ', 'CL': 'カードラボ', 'H2': '晴れる屋2',
+           'TZ': 'トレカ侍', 'MZ': 'まんぞく屋'}
 
 
 def over_budget():
@@ -1766,8 +1768,8 @@ def scrape(on_shop=None):
         # 在庫の動きが速い店だけ。重い4店（遊々亭・トレコロ・プライスベース・駿河屋）は
         # 1日1回の全体巡回にまかせる
         # 晴れる屋2は続けて読むと長く止められるので、朝の全体巡回の1日1回だけ
-        only = {'CR', 'TC', 'TT', 'FF', 'BW', 'OL', 'MY'}
-        log('  軽い巡回（動きの速い7店だけ）')
+        only = {'CR', 'TC', 'TT', 'FF', 'BW', 'OL', 'MY', 'MZ', 'TZ'}
+        log('  軽い巡回（動きの速い9店だけ）')
     global _started
     _started = time.time()
     items, ok = [], set()
@@ -1781,6 +1783,7 @@ def scrape(on_shop=None):
                             ('TT', tt_scrape, 500), ('BW', bw_scrape, 300),
                             ('H2', h2_scrape, 100),
                             ('TR', tr_scrape, 300),
+                            ('MZ', mz_scrape, 100), ('TZ', tz_scrape, 300),
                             ('TC', tc_scrape, 500), ('MY', my_scrape, 300),
                             ('PB', pb_scrape, 200),
                             ('SG', sg_scrape, 150)):   # 駿河屋は在庫のある物が少ない
@@ -2024,6 +2027,12 @@ def _is_old_back(it):
     return ('旧裏' in t) or bool(OLD_CODE.match(t.strip()))
 
 
+def _soft_key(s):
+    """店のカテゴリ名とDBの弾名を比べるための形。書き方の違いを吸収する
+    （「シャイニスターV」と「シャイニースターV」、「ポケモンGO」と「Pokemon GO」）"""
+    return norm(s).lower().replace('ー', '').replace('ポケモン', 'pokemon').replace('é', 'e')
+
+
 def match(items, cards):
     """迷ったら捨てる。間違った紐付けを1件出すほうが、取りこぼすより害が大きい"""
     by_num = collections.defaultdict(list)
@@ -2079,6 +2088,7 @@ def match(items, cards):
             n = norm((c.get('name') or '').split(':')[0])
             return n.startswith(base) if trunc else n == base
         cand = []
+        setok = False
         if not num:
             # 番号が書かれていない商品。収録記号（DP4 等）と名前が両方合う
             # ものが1枚だけのときに限って採用する
@@ -2108,6 +2118,25 @@ def match(items, cards):
                 if nar:
                     cand = nar
             cand = [c for c in cand if _same(c)]
+            # 商品名には弾が無く、どのカテゴリに置かれていたかで弾が分かる店
+            # （トレカ侍・まんぞく屋）。DBの弾名にカテゴリ名が入っているものに絞る。
+            # 1枚も合わなければ、同じ番号・名前の別の弾に化けるおそれがあるので捨てる
+            soft = it.get('setsoft') or ''
+            # 「176/S-P」のように番号の分母が弾名なら、番号だけで弾は決まっている
+            if not (num or '').split('/')[-1].isdigit():
+                soft = ''
+            if cand and soft:
+                parts = [p for p in (_soft_key(x) for x in re.split(r'[/／]', soft)) if len(p) >= 2]
+                nar = [c for c in cand
+                       if any(p in _soft_key(c.get('setName') or '') for p in parts)]
+                if nar:
+                    cand = nar
+                    setok = True
+                elif not (it.get('setcode') or '').strip():
+                    stat['収録弾が合わない'] += 1
+                    continue
+                # 弾の記号（M6A 等）も書いてあれば、カテゴリ名の書き方違い
+                # （「30thセレブレーション」と「30th CELEBRATION」）は記号のほうで確かめる
             # 店が弾を名乗っているのに、DB側がまるで別の弾しか持っていないときは捨てる。
             # 番号と名前だけで当てると、同じ番号を使う別の弾のカードに化ける
             # （エンテイ PRE2 002/009 が「ポケパーク」の5万円に化けるたぐい）
@@ -2180,7 +2209,7 @@ def match(items, cards):
         code = (it.get('setcode') or '').strip()
         # 番号の分母が弾名（112/BW-P）なら、記号が無くても弾は確定している
         sure = 1 if ((_code_usable(code, num) and _code_ok(code, c.get('setId')))
-                     or not (num or '').split('/')[-1].isdigit()) else 0
+                     or not (num or '').split('/')[-1].isdigit() or setok) else 0
         # 旧裏は番号が無く名前で当てているので、1ED・マークなし等の版まではわからない。
         # 値段が桁違いに見えるのはたいていこれなので、確実でない印を付けておく
         if old_hit:
@@ -2260,7 +2289,9 @@ BE_PROD = BE + '/view/item/'
 PROD_BASE = [('tc', TC_PROD), ('tt', TT_PROD), ('ff', FF_PROD), ('bw', BW_PROD),
              ('be', BE_PROD), ('fa', FA_PROD), ('hb', HB_PROD), ('cl', CL_PROD),
              ('yy', YY_PROD), ('tr', TR_PROD), ('pb', PB_PROD), ('ol', OL_PROD),
-             ('my', MY_PROD), ('sg', SG_PROD), ('h2', H2_PROD)]
+             ('my', MY_PROD), ('sg', SG_PROD), ('h2', H2_PROD),
+             ('tz', 'https://www.torezamunet.com/product/'),
+             ('mz', 'https://shopmanzokuya.com/products/detail/')]
 
 
 def shrink(row):
@@ -2695,6 +2726,239 @@ def be_scrape():
                 break
         log('  Bee本舗 %s %dページ・%d件' % (cat, page - 1, got))
     log('  Bee本舗 %d件' % len(items))
+    return list(items.values())
+
+
+# ── トレカ侍 ───────────────────────────────────────
+# カードラボと同じ「おちゃのこネット」。一覧の作りも同じなので CL_LI 等を使う。
+# 商品名に弾の記号が無い（「マキシの熱血(SAR)(113/078)」）ので、
+# 弾ごとのカテゴリから読んで、カテゴリ名を収録弾として持たせる
+TZ = 'https://www.torezamunet.com'
+TZ_PROD = TZ + '/product/'
+TZ_TOP = TZ + '/sub-category/352'          # ポケモンカードの弾一覧
+TZ_CAT = re.compile(r'href="https://www\.torezamunet\.com/product-list/(\d+)"[^>]*>(.*?)</a>', re.S)
+# 「(113/078)」「(119/086 AR)」
+TZ_NUM = re.compile(r'^\s*(\d{1,3}[A-Za-z]?/[0-9A-Za-z\-]{1,8})(?:\s+([A-Za-z★]{1,5}))?\s*$')
+TZ_RAR = re.compile(r'^[A-Za-z★]{1,5}$')
+TZ_BARE = re.compile(r'^(.+?)\s+(\d{1,3}[A-Za-z]?/[0-9A-Za-z\-]{1,8})(?:\s+([A-Za-z★]{1,5}))?$')
+TZ_SKIP = ('PSA', 'BGS', 'ARS', '未開封', 'BOX', 'パック', 'サプライ', 'スリーブ', 'オリパ',
+           'くじ', '福袋', '謎袋', '海外', '英語', '中国語', '韓国語', 'デッキ販売')
+
+
+def tz_parse(pid, seg, cat):
+    mn = CL_NAME.search(seg)
+    mp = CL_PRICE.search(seg)
+    if not (mn and mp):
+        return None
+    title = re.sub(r'\s+', ' ', html_unescape(re.sub(r'<[^>]+>', '', mn.group(1)))).strip()
+    title = re.sub(r'^(?:☆[^☆]{1,10}☆\s*)+', '', title)      # 「☆SALE☆」
+    if any(w in title for w in TZ_SKIP):
+        return None
+    # 後ろの「[2号店併売中]」「【…併売中】」「★」、[s12a] のような記号は名前ではない
+    setcode = ''
+    while True:
+        m = re.search(r'\s*(?:\[([^\]]*)\]|【([^】]*)】|★)\s*$', title)
+        if not m:
+            break
+        tag = (m.group(1) or '').strip()
+        if re.fullmatch(r'[a-z]{1,4}\d{1,2}[a-z]?', tag):
+            setcode = tag
+        title = title[:m.start()].strip()
+    # 頭の「【状態B】」は状態
+    cond = 'A'
+    while True:
+        m = re.match(r'\s*【([^】]*)】\s*', title)
+        if not m:
+            break
+        mc = re.search(r'状態\s*([A-D])', m.group(1))
+        if mc:
+            cond = mc.group(1)
+        title = title[m.end():]
+    groups = PAREN.findall(title)
+    num = rar = ''
+    extra = []
+    for g in groups:
+        mm = TZ_NUM.match(g)
+        if mm and not num:
+            num = mm.group(1).upper()
+            rar = rar or (mm.group(2) or '')
+        elif TZ_RAR.match(g.strip()) and not rar:
+            rar = g.strip()
+        elif 'ミラー' in g or 'ボール' in g:
+            extra.append(g.strip())
+    name = re.split(r'[(（]', title, 1)[0].strip()
+    if not num:
+        # かっこを使わず「ユキノオー 006/071 R」と書く弾もある
+        mb = TZ_BARE.match(name)
+        if mb:
+            name, num = mb.group(1).strip(), mb.group(2).upper()
+            rar = rar or (mb.group(3) or '')
+    if not num:
+        return None                 # 番号の無いもの（コモンを技名で書いたもの等）は当てられない
+    if not name:
+        return None
+    # ミラーは別のカードとして登録されているので、かっこ書きで名前に付けて見分けさせる
+    for g in extra:
+        name += '（%s）' % g
+    return {'shop': 'TZ', 'pid': 'tz' + pid, 'cond': cond,
+            'url': TZ_PROD + pid,
+            'name': name, 'rarity': rar, 'num': num,
+            'setcode': setcode, 'settitle': '', 'setsoft': cat,
+            'price': int(mp.group(1).replace(',', '')),
+            'stock': 0, 'soldout': False}
+
+
+def tz_cats():
+    h = fetch(TZ_TOP, ua=UA_TOOL)
+    out, seen = [], set()
+    for cid, t in TZ_CAT.findall(h or ''):
+        t = re.sub(r'<[^>]+>|\s+', ' ', t).strip()
+        if cid in seen or cid == '352' or len(t) < 2:
+            continue
+        seen.add(cid)
+        out.append((cid, t))
+    return out
+
+
+def tz_scrape():
+    """トレカ侍。弾ごとのカテゴリを1ページ120件で。売り切れは一覧に出ない"""
+    cats = tz_cats()
+    if not cats:
+        log('  トレカ侍に繋がりません')
+        return []
+    log('  トレカ侍 カテゴリ %d件' % len(cats))
+    items, miss = {}, 0
+    for i, (cid, cat) in enumerate(cats, 1):
+        first = None
+        for page in range(1, 80):
+            h = fetch('%s/product-list/%s?num=120&page=%d' % (TZ, cid, page), ua=UA_TOOL)
+            time.sleep(1)
+            if not h:
+                miss += 1
+                if miss >= 3:
+                    log('  トレカ侍に繋がらないので今回は見送ります')
+                    return []
+                break
+            miss = 0
+            segs = CL_LI.findall(h)
+            if not segs:
+                break
+            # 最後のページを越えると1ページ目を返してくる
+            if page > 1 and segs[0][0] == first:
+                break
+            if page == 1:
+                first = segs[0][0]
+            for pid, seg in segs:
+                it = tz_parse(pid, seg, cat)
+                if it:
+                    items.setdefault(it['pid'], it)
+            if len(segs) < 120:
+                break
+        if i % 15 == 0:
+            log('  トレカ侍 %d/%dカテゴリ 累計%d件' % (i, len(cats), len(items)))
+        if over_budget():
+            log('  トレカ侍 時間切れでここまで（%d/%dカテゴリ）' % (i, len(cats)))
+            break
+    log('  トレカ侍 %d件' % len(items))
+    return list(items.values())
+
+
+# ── まんぞく屋 ─────────────────────────────────────
+# EC-CUBE。商品名が「[RR]〈M4 003/083〉《スピアーex》」と、レアリティ・弾・番号・名前に
+# 分かれている。弾の記号が抜けている商品（〈100/078〉）があるので、弾ごとのカテゴリから読み、
+# カテゴリ名を収録弾として持たせる
+MZ = 'https://shopmanzokuya.com'
+MZ_PROD = MZ + '/products/detail/'
+MZ_ROOT = '999'                            # ◆ポケカ◆ ポケモンカード
+MZ_LI = re.compile(r'<li class="ec-shelfGrid__item">(.*?)</li>', re.S)
+MZ_ID = re.compile(r'/products/detail/(\d+)')
+MZ_TITLE = re.compile(r'class="ec-shelfGrid__item-text mzk" title="([^"]*)"')
+MZ_PRICE = re.compile(r'price02-default">\s*￥([\d,]+)')
+MZ_STOCK = re.compile(r'rd-pstock">([^<]*)')
+MZ_PARSE = re.compile(r'^\s*[\[【]([^\]】]*)[\]】]\s*〈([^〉]*)〉\s*《([^》]*)》\s*$')
+MZ_SKIP = ('PSA', 'BGS', 'ARS', '未開封', 'BOX', 'パック', 'サプライ', 'スリーブ', 'オリパ',
+           '福袋', '予約', '海外', '英語', '中国語', '韓国語')
+
+
+def mz_parse(seg, cat):
+    mi, mt, mp = MZ_ID.search(seg), MZ_TITLE.search(seg), MZ_PRICE.search(seg)
+    if not (mi and mt and mp):
+        return None
+    title = html_unescape(mt.group(1)).strip()
+    if any(w in title for w in MZ_SKIP):
+        return None
+    m = MZ_PARSE.match(title)
+    if not m:
+        return None
+    rar, mid, name = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
+    mm = re.match(r'^(?:(\S+)\s+)?(\d{1,3}[A-Za-z]?/[0-9A-Za-z\-]{1,8})$', mid)
+    if not mm or not name:
+        return None
+    ms = MZ_STOCK.search(seg)
+    st = (ms.group(1) if ms else '').strip()
+    if '×' in st or '売' in st or '切' in st:
+        return None
+    sn = re.search(r'(\d+)', st)
+    pid = mi.group(1)
+    return {'shop': 'MZ', 'pid': 'mz' + pid, 'cond': 'A',
+            'url': MZ_PROD + pid,
+            'name': name, 'rarity': '' if rar == '-' else rar,
+            'num': mm.group(2).upper(), 'setcode': (mm.group(1) or '').strip(),
+            'settitle': '', 'setsoft': cat,
+            'price': int(mp.group(1).replace(',', '')),
+            'stock': int(sn.group(1)) if sn else 0, 'soldout': False}
+
+
+def mz_cats():
+    """ポケカの下にある弾ごとのカテゴリ（絞り込みの選択肢から読む）"""
+    h = fetch(MZ + '/products/list?category_id=' + MZ_ROOT, ua=UA_TOOL)
+    # 開いているカテゴリは selected が付くので、属性はゆるく見る。
+    # 同じ番号の選択肢がタイトル一覧の側にもある。弾が下に並ぶのは「◆ポケカ◆」の側
+    m = re.search(r'<option value="%s"[^>]*>◆' % MZ_ROOT, h or '')
+    if not m:
+        return []
+    out = []
+    for cid, t in re.findall(r'<option value="(\d+)"[^>]*>([^<]*)</option>', h[m.start():])[1:]:
+        if not t.startswith('\u3000'):
+            break                       # 次のタイトル（デジカ等）に入った
+        t = html_unescape(t).strip()
+        if '未開封' in t or 'BOX' in t:
+            continue
+        # 「【J-M7】ハドウシーカー」→ 弾名だけ。プロモや高額品のまとめは弾を名乗っていない
+        t = re.sub(r'^【[^】]*】\s*', '', t)
+        if 'その他' in t or '高額' in t or '鑑定' in t:
+            t = ''
+        out.append((cid, t))
+    return out
+
+
+def mz_scrape():
+    """まんぞく屋。弾ごとのカテゴリを1ページ100件で"""
+    cats = mz_cats()
+    if not cats:
+        log('  まんぞく屋に繋がりません')
+        return []
+    items, miss = {}, 0
+    for cid, cat in cats:
+        for page in range(1, 40):
+            h = fetch('%s/products/list?category_id=%s&disp_number=100&pageno=%d'
+                      % (MZ, cid, page), ua=UA_TOOL)
+            time.sleep(1)
+            if not h:
+                miss += 1
+                if miss >= 3:
+                    log('  まんぞく屋に繋がらないので今回は見送ります')
+                    return []
+                break
+            miss = 0
+            segs = MZ_LI.findall(h)
+            for seg in segs:
+                it = mz_parse(seg, cat)
+                if it:
+                    items.setdefault(it['pid'], it)
+            if len(segs) < 100:
+                break
+    log('  まんぞく屋 %d件' % len(items))
     return list(items.values())
 
 
