@@ -245,16 +245,31 @@ DP = {
                 setName='拡張パック「怒りの神殿」「秘境の叫び」', tw=.6),
     'dp6': pack('破空の激闘', '092/092', 'flame', (30, 6, 10), (140, 34, 24), (255, 186, 80)),
 }
+# PCG。絵の seed は 800 番台
+PCG = {
+    'p1': pack('伝説の飛翔', '043/082', 'bolt', (14, 22, 44), (60, 96, 150), (255, 224, 90)),
+    'p2': pack('蒼空の激突', '046/082', 'wind', (30, 8, 26), (130, 30, 80), (120, 230, 240)),
+    'p3': pack('ロケット団の逆襲', '064/084', 'tech', (12, 6, 10), (70, 12, 24), (255, 90, 90)),
+    'p4': pack('金の空、銀の海', '090/106', 'wave', (12, 24, 48), (70, 104, 150), (255, 226, 150)),
+    'p5': pack('まぼろしの森', '041/086', 'leaf', (6, 32, 22), (20, 104, 66), (255, 176, 214)),
+    'p6': pack('ホロンの研究塔', '019/086', 'crystal', (32, 6, 12), (130, 24, 40), (255, 176, 130)),
+    'p7': pack('ホロンの幻影', '015/052', 'swirl', (4, 26, 46), (14, 100, 140), (150, 255, 190)),
+    'p8': pack('きせきの結晶', '032/075', 'crystal', (10, 22, 52), (40, 90, 170), (255, 170, 80)),
+    'p9': pack('さいはての攻防', '014/068', 'flame', (34, 8, 10), (140, 34, 30), (130, 210, 255)),
+    'pwcp': pack('ワールドチャンピオンズパック', '006/108', 'star', (38, 22, 4), (160, 96, 14), (255, 232, 130),
+                 kind='ポケモンカードゲーム', setName='ワールドチャンピオンズパック', code='WCP', tw=.6),
+}
 for _v in [*SM.values(), *XY.values(), *BW.values()]:
     if 'img' in _v:
         _v['img'] = OFFICIAL + _v['img']
 for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *enumerate(SM.items(), 200),
                     *enumerate(XY.items(), 300), *enumerate(BW.items(), 400), *enumerate(LEGEND.items(), 500),
-                    *enumerate(DPT.items(), 600), *enumerate(DP.items(), 700)]:
+                    *enumerate(DPT.items(), 600), *enumerate(DP.items(), 700),
+                    *enumerate(PCG.items(), 800)]:
     _v.setdefault('code', _k.upper())
     _v.setdefault('seed', 100 + _i)
     _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
-PACKS = {**DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
+PACKS = {**PCG, **DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
 
 
 def lerp(a, b, t):

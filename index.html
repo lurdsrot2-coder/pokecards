@@ -285,12 +285,17 @@ body.progging #grid{padding-bottom:64px}
   .tls-h button{padding:5px 6px;font-size:10px}
   .tls .tp-x{font-size:10px}
 }
+/* タイトルで絞っているとき、シリーズの一覧へ戻るボタン */
+.sback{grid-column:1/-1;width:100%;max-width:960px;margin:0 auto}
+.sback button{padding:7px 14px;font-size:12px;font-weight:700;color:#ff88ff;background:rgba(255,0,255,.1);border:1px solid rgba(255,0,255,.5);border-radius:5px;cursor:pointer}
+.sback button:hover{background:rgba(255,0,255,.25);color:#fff}
 /* パックの写真。公式の写真は左右に白い余白があるので、枠からはみ出させてパックだけ見せる */
 .pk{position:absolute;top:3%;height:94%;right:1.5%;overflow:hidden;border-radius:2%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6));z-index:1;padding:0;border:0;background:none}
 .pk+.pk{right:6.5%;z-index:0}
 .pk img{position:absolute;max-width:none;display:block}
 .pkb .pk{cursor:zoom-in}
 .pk1 .pkb-c,.pk1 .tp-c{right:12.3%}
+.pkw .pkb-c,.pkw .tp-c{right:15.5%}
 .pk2 .pkb-c,.pk2 .tp-c{right:17%;top:8%;height:84%}
 .pkb.nob{background:linear-gradient(110deg,#12122c,#2a1c4a 60%,#3a2a5c)}
 .pkb.nob .pkb-t{position:absolute;left:5%;top:14%;right:24%;color:#ffe680;font-weight:700;font-size:clamp(14px,4.4cqw,38px);line-height:1.25;text-shadow:0 1px 3px #000}
@@ -1945,12 +1950,15 @@ Promise.all([_json('docs/banners/index.json'),_json('docs/packs.json')]).then(([
   if(!_viewIds) return;                      // 先に一覧が出ていたら、バナーだけ足す
   if(!fs.title){ if(document.querySelector('#grid .ci')) _tlsRedraw(); return; }
   const g=document.getElementById('grid');
-  if(g.querySelector('.ci')&&!g.querySelector('.pkb')) g.insertAdjacentHTML('afterbegin',_bannerHTML());
+  if(g.querySelector('.ci')&&!g.querySelector('.pkb')){
+    const sb=g.querySelector('.sback');
+    if(sb) sb.insertAdjacentHTML('afterend',_bannerHTML()); else g.insertAdjacentHTML('afterbegin',_bannerHTML());
+  }
 }).catch(()=>{});
 // パックの写真（公式の商品写真）。docs/packs.json … タイトル:[[写真のパス, 左, 上, 幅, 高さ, 縦横比],…]（パックが写っている範囲の割合）
 // 元の写真は1枚4MBのものもあるので、縮小サービスを通す。通じなければ元の写真を出す
 const _PK_BASE='https://www.pokemon-card.com';
-const _pkCls=t=>_packs[t]?' pk'+_packs[t].length:'';
+const _pkCls=t=>_packs[t]?' pk'+_packs[t].length+(_packs[t][0][5]>.56?' pkw':''):'';   // pkw … 幅の広い袋・箱
 function _pkHTML(t,w){
   return (_packs[t]||[]).map(([u,x,y,pw,ph,ar])=>{
     const org=_PK_BASE+encodeURI(u);
@@ -2016,6 +2024,18 @@ function _bannerHTML(){
     +(src?`<button class="pkb-c" data-act="bannercard" data-id="${esc(k.id)}" data-next="${esc(ks.slice(1).map(c=>c.id).join(','))}" title="${esc(k.name)}"><img src="${esc(_thumb(src,320))}" alt="${esc(k.name)}" onerror="_bannerNext(this)"></button>`:'')
     +_pkHTML(fs.title,640)+rate+`</div>`;
 }
+// ── タイトルからシリーズの一覧へ戻るボタン ──
+function _sbackHTML(){
+  if(!fs.title||fs.title===NONE_VAL) return '';
+  const c=db.cards.find(c=>c.setName===fs.title&&c.series&&(!fs.series.size||fs.series.has(c.series)))||db.cards.find(c=>c.setName===fs.title&&c.series);
+  return c?`<div class="sback"><button type="button" data-sback="${esc(c.series)}">◀ ${esc(c.series)} トップへ</button></div>`:'';
+}
+// そのシリーズだけの絞り込みにする（ほかの絞り込みが残っていると、タイトルの一覧が出ないため外す）
+function _seriesTop(s){
+  clearFilters(true);
+  fs.series=new Set([s]);
+  renderAll(); window.scrollTo(0,0);
+}
 // ── シリーズだけで絞ったときの収録タイトル一覧 ──
 // 押すとそのタイトルで絞る（◀ で戻れる）。並び順は収録タイトルのプルダウンと共通
 let _tlsOff=localStorage.getItem('pokecards_tls_off')==='1', _tlsMore=false, _tlsAt=0;
@@ -2056,6 +2076,8 @@ function _tlsRedraw(){
   if(e) e.outerHTML=h; else if(h) document.getElementById('grid').insertAdjacentHTML('afterbegin',h);
 }
 document.getElementById('grid').addEventListener('click',e=>{
+  const sb=e.target.closest('[data-sback]');
+  if(sb){ _seriesTop(sb.dataset.sback); return; }
   const pk=e.target.closest('.pkb .pk');
   if(pk){ document.getElementById('card-lb-img').src=pk.dataset.pk; document.getElementById('card-lb').style.display='flex'; return; }      // パックの写真は押すと拡大
   const o=e.target.closest('[data-tls]'), t=e.target.closest('[data-tl]');
@@ -2086,7 +2108,7 @@ function renderCards(opt){
   }
   document.getElementById('s-filtered').textContent=cards.length;
   if(!cards.length){
-    g.innerHTML=`<div class="empty"><div class="emsg">${
+    g.innerHTML=_sbackHTML()+`<div class="empty"><div class="emsg">${
       db.cards.length===0
         ?(_booting
             ?'読み込み中…<span>データを開いています</span>'
@@ -2097,7 +2119,7 @@ function renderCards(opt){
   }
   _gridLimit=Math.max(_gridStep(),Math.min(_keepLimit||0,cards.length));
   const tl=[...g.querySelectorAll('.tls-g')].map(x=>x.scrollLeft);   // 裏の同期で描き直しても、横に送った位置を戻さない
-  g.innerHTML=_bannerHTML()+_tlsHTML()+cards.slice(0,_gridLimit).map(cardHTML).join('')
+  g.innerHTML=_sbackHTML()+_bannerHTML()+_tlsHTML()+cards.slice(0,_gridLimit).map(cardHTML).join('')
     +(cards.length>_gridLimit?'<div id="grid-sentinel" style="grid-column:1/-1;height:1px"></div>':'');
   if(keepSet) g.querySelectorAll('.tls-g').forEach((x,i)=>{ x.scrollLeft=tl[i]||0; });
   _lazyImgs();
@@ -4646,7 +4668,6 @@ const _TITLE_MAP2={
     'D-VS':'映画公開記念VSパック「裂空のデオキシス」',
     'P2':'拡張パック「蒼空の激突」','P1':'拡張パック「伝説の飛翔」',
     'PCG-RS':'ランダム構築スターター',
-    'KK':'拡張パック「きせきの結晶」',
     'OP-BE':'エクストラレギュレーションBOX/プロモ',
     'P-P':'プロモーションカード「PCG-P」',
     'PG-MR':'ギフトボックス ミュウ・ルカリオver.',
@@ -4660,15 +4681,15 @@ const _TITLE_MAP2={
     'PQ‐fg':'クイックコンストラクションパック 闘',
     'PD-bl':'ロケット団ハーフデッキW -black-',
     'PD-sl':'ロケット団ハーフデッキW -silver-',
-    'PS-1':'拡張パック「伝説の飛翔」',
-    'PS-2D':'拡張パック「蒼空の激突」','PS-2R':'拡張パック「蒼空の激突」',
-    'PS-3w':'拡張パック「ロケット団の逆襲」','PS-4M':'拡張パック「まぼろしの森」',
-    'PS-5G':'拡張パック「きせきの結晶」','PS-5K':'拡張パック「ホロンの研究塔」',
-    'PS-6B':'拡張パック「さいはての攻防」','PS-6S':'拡張パック「さいはての攻防」',
+    'PS-1':'ランダム構築スターター',
+    'PS-2D':'構築済みスターター「デオキシスデッキ」','PS-2R':'構築済みスターター「レックウザデッキ」',
+    'PS-3w':'構築済みスターター「オーダイルex★水」','PS-4M':'構築済みスターター「まぼろしのミュウ」',
+    'PS-5G':'構築済みスターター「大地のグラードンex」','PS-5K':'構築済みスターター「大海のカイオーガex」',
+    'PS-6B':'構築済み60枚デッキ「雷震!バンギラスex」','PS-6S':'構築済みデッキ「封印!サーナイトex」',
     'PVS-M':'映画公開記念VSパック「蒼海のマナフィ」',
     'PVS-D':'映画公開記念VSパック「裂空のデオキシス」',
     'PWCP':'ワールドチャンピオンズパック',
-    'PM':'構築済みスターター「まぼろしのミュウ」',
+    'PM':'マスターキット',
     'PPF':'ポケパークプレミアムファイル',
     'PDｰbl':'構築済みデッキ「ロケット団ハーフデッキW -black-」',
     'PDｰsl':'構築済みデッキ「ロケット団ハーフデッキW -silver-」',
@@ -4678,8 +4699,8 @@ const _TITLE_MAP2={
     'PSｰ3fr':'構築済みスターター「バクフーンex★炎」',
     'PSｰ3g':'構築済みスターター「メガニウムex★草」',
     'PSｰ3w':'構築済みスターター「オーダイルex★水」',
-    'PVSｰD':'映画公開記念VSパック',
-    'PVSｰR':'映画公開記念VSパック',
+    'PVSｰD':'映画公開記念VSパック「裂空のデオキシス」',
+    'PVSｰR':'映画公開記念VSパック「波導のルカリオ」',
   },
   'DP':{
     'DP-P':'プロモーションカード「DP-P」',
@@ -4755,6 +4776,7 @@ const _TITLE_MAP2={
     'L-BE':'エクストラレギュレーションBOX/LEGEND',
   },
   'BW':{
+    'KK':'最強爆流コンボデッキ60「カメックス＋キュレムEX」',
     'BW-P':'プロモーションカード「BW-P」',
     'EXB':'コンセプトパック「EXバトルブースト」',
     'MG':'30枚デッキ対戦set「ミュウツーVSゲノセクト」',
