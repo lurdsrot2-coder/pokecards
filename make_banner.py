@@ -272,17 +272,35 @@ ADV = {
     'ad4': pack('とかれた封印', '056/083', 'rock', (30, 14, 10), (120, 54, 34), (255, 196, 90),
                 kind='第4弾 拡張パック', setName='第4弾 拡張パック「とかれた封印」'),
 }
+# e・VS・web。絵の seed は 1000 番台
+E_VS_WEB = {
+    'e1': pack('第1弾 基本拡張パック', '103/128', 'flame', (36, 12, 8), (150, 60, 24), (255, 214, 90),
+               kind='ポケモンカードe', setName='第1弾 基本拡張パック'),
+    'e2': pack('地図にない町', '046/092', 'star', (26, 14, 48), (104, 62, 150), (255, 200, 240),
+               kind='拡張パック第2弾', setName='拡張パック第2弾「地図にない町」'),
+    'e3': pack('海からの風', '027/087', 'wave', (6, 28, 54), (24, 104, 150), (255, 176, 110),
+               kind='拡張パック第3弾', setName='拡張パック第3弾「海からの風」'),
+    'e4': pack('裂けた大地', '072/088', 'rock', (14, 14, 26), (66, 60, 96), (255, 226, 110),
+               kind='拡張パック第4弾', setName='拡張パック第4弾「裂けた大地」'),
+    'e5': pack('神秘なる山', '028/088', 'crystal', (6, 26, 40), (28, 98, 124), (190, 240, 255),
+               kind='拡張パック第5弾', setName='拡張パック第5弾「神秘なる山」'),
+    'vs': pack('ポケモンカード★VS', '097/141', 'flame', (10, 18, 48), (150, 36, 30), (255, 220, 100),
+               kind='リーダーズポケモン', setName='ポケモンカード★VS'),
+    'web': pack('ポケモンカード★web', '042/048', 'tech', (30, 8, 14), (124, 30, 36), (255, 200, 90),
+                kind='ポケモンカードゲーム', setName='ポケモンカード★web'),
+}
 for _v in [*SM.values(), *XY.values(), *BW.values()]:
     if 'img' in _v:
         _v['img'] = OFFICIAL + _v['img']
 for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *enumerate(SM.items(), 200),
                     *enumerate(XY.items(), 300), *enumerate(BW.items(), 400), *enumerate(LEGEND.items(), 500),
                     *enumerate(DPT.items(), 600), *enumerate(DP.items(), 700),
-                    *enumerate(PCG.items(), 800), *enumerate(ADV.items(), 900)]:
+                    *enumerate(PCG.items(), 800), *enumerate(ADV.items(), 900),
+                    *enumerate(E_VS_WEB.items(), 1000)]:
     _v.setdefault('code', _k.upper())
     _v.setdefault('seed', 100 + _i)
     _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
-PACKS = {**ADV, **PCG, **DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
+PACKS = {**E_VS_WEB, **ADV, **PCG, **DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
 
 
 def lerp(a, b, t):
