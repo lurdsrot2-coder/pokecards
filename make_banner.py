@@ -109,7 +109,7 @@ SWSH = {
     's12a': pack('VSTARユニバース', '205/172', 'star', (8, 10, 40), (50, 40, 130), (255, 232, 120), HI,
                  setName='ハイクラスパック 「VSTARユニバース」', also=['VSTARユニバース (ミラー仕様)']),
 }
-# サン&ムーン。seed は 300 番台
+# サン&ムーン。絵の seed は 300 番台
 # img は、晴れる屋2から画像が消えた看板カードの表示用（公式カード検索の画像。番号まで照合済み）
 OFFICIAL = 'https://www.pokemon-card.com/assets/images/card_images/large/'
 SM = {
@@ -157,14 +157,50 @@ SM = {
                   setName='ハイクラスパック「TAG TEAM GX タッグオールスターズ」', also=['TAG TEAM GX タッグオールスターズ (ミラー仕様)'],
                   img='SM12a/037460_T_KANKOUKYAKU.jpg'),
 }
-for _v in SM.values():
+# XY。絵の seed は 400 番台。img は SM と同じく公式の画像
+CON = 'コンセプトパック'
+XY = {
+    'xy1x': pack('コレクションX', '063/060', 'star', (6, 14, 48), (26, 76, 170), (150, 240, 255), code='XY1'),
+    'xy1y': pack('コレクションY', '063/060', 'wind', (30, 4, 12), (150, 18, 36), (255, 130, 120), code='XY1'),
+    'xy2': pack('ワイルドブレイズ', '081/080', 'flame', (40, 10, 6), (186, 54, 14), (255, 204, 70),
+                img='XY2/035764_P_RIZADONEX.jpg'),
+    'xy3': pack('ライジングフィスト', '099/096', 'rock', (16, 14, 34), (120, 56, 40), (255, 190, 90),
+                img='XY3/035773_P_RUKARIOEX.jpg'),
+    'xy4': pack('ファントムゲート', '090/088', 'swirl', (18, 6, 36), (92, 30, 140), (230, 140, 255)),
+    'xy5g': pack('ガイアボルケーノ', '074/070', 'rock', (42, 8, 6), (176, 40, 18), (255, 180, 70), code='XY5'),
+    'xy5t': pack('タイダルストーム', '073/070', 'wave', (4, 18, 56), (14, 80, 176), (120, 230, 255), code='XY5'),
+    'cp1': pack('ダブルクライシス', '015/034', 'flame', (34, 6, 20), (150, 26, 50), (110, 200, 255), CON,
+                setName='コンセプトパック「マグマ団VSアクア団 ダブルクライシス」'),
+    'xy6': pack('エメラルドブレイク', '086/078', 'wind', (2, 34, 26), (10, 128, 84), (200, 255, 110)),
+    'xy7': pack('バンデットリング', '092/081', 'swirl', (22, 12, 40), (110, 50, 120), (255, 214, 110)),
+    'cp2': pack('伝説キラコレクション', '008/027', 'star', (36, 20, 6), (170, 104, 20), (255, 240, 140), CON,
+                img='CP2/031099_P_PIKACHUUEX.jpg'),
+    'xy8b': pack('青い衝撃', '063/059', 'bolt', (6, 14, 50), (28, 74, 180), (140, 220, 255), code='XY8'),
+    'xy8r': pack('赤い閃光', '063/059', 'bolt', (44, 6, 18), (184, 24, 50), (255, 170, 150), code='XY8'),
+    'xy9': pack('破天の怒り', '082/080', 'wave', (14, 10, 34), (60, 50, 140), (255, 150, 90)),
+    'cp3': pack('ポケキュンコレクション', '010/032', 'star', (56, 18, 44), (222, 96, 150), (255, 236, 170), CON),
+    'xy10': pack('めざめる超王', '082/078', 'crystal', (14, 8, 36), (76, 44, 140), (255, 220, 110),
+                 img='XY10-B/035844_P_BURAKKIEX.jpg'),
+    'cp4': pack('EX×M×BREAK', '049/131', 'tech', (24, 10, 40), (112, 40, 140), (255, 214, 120), 'プレミアムチャンピオンパック',
+                img='CP4/031914_P_MGENGAEX.jpg'),
+    'xy11b': pack('爆熱の闘士', '055/054', 'flame', (30, 8, 10), (170, 40, 20), (255, 170, 70), code='XY11'),
+    'xy11r': pack('冷酷の反逆者', '057/054', 'crystal', (10, 16, 40), (70, 70, 150), (190, 240, 255), code='XY11'),
+    'cp5': pack('幻・伝説ドリームキラコレクション', '017/036', 'star', (40, 14, 50), (180, 80, 150), (190, 250, 230), CON,
+                setName='コンセプトパック 「幻・伝説ドリームキラコレクション 」'),
+    'cp6': pack('20th Anniversary', '091/087', 'flame', (12, 20, 56), (180, 60, 30), (255, 220, 90),
+                img='CP6/035863_P_MRIZADONEX.jpg'),
+    'xy171': pack('THE BEST OF XY', '180/171', 'star', (12, 12, 30), (70, 60, 130), (255, 226, 130), HI, code='XY',
+                  also=['THE BEST OF XY (ミラー仕様)']),
+}
+for _v in [*SM.values(), *XY.values()]:
     if 'img' in _v:
         _v['img'] = OFFICIAL + _v['img']
-for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *enumerate(SM.items(), 200)]:
+for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *enumerate(SM.items(), 200),
+                    *enumerate(XY.items(), 300)]:
     _v.setdefault('code', _k.upper())
     _v.setdefault('seed', 100 + _i)
     _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
-PACKS = {**SM, **SWSH, **PACKS}
+PACKS = {**XY, **SM, **SWSH, **PACKS}
 
 
 def lerp(a, b, t):

@@ -1,4 +1,167 @@
 {
+ "xy1x": {
+  "setName": "拡張パック「コレクションX」",
+  "title": "コレクションX",
+  "cards": [
+   "063/060"
+  ]
+ },
+ "xy1y": {
+  "setName": "拡張パック「コレクションY」",
+  "title": "コレクションY",
+  "cards": [
+   "063/060"
+  ]
+ },
+ "xy2": {
+  "setName": "拡張パック「ワイルドブレイズ」",
+  "title": "ワイルドブレイズ",
+  "cards": [
+   "081/080"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/XY2/035764_P_RIZADONEX.jpg"
+ },
+ "xy3": {
+  "setName": "拡張パック「ライジングフィスト」",
+  "title": "ライジングフィスト",
+  "cards": [
+   "099/096"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/XY3/035773_P_RUKARIOEX.jpg"
+ },
+ "xy4": {
+  "setName": "拡張パック「ファントムゲート」",
+  "title": "ファントムゲート",
+  "cards": [
+   "090/088"
+  ]
+ },
+ "xy5g": {
+  "setName": "拡張パック「ガイアボルケーノ」",
+  "title": "ガイアボルケーノ",
+  "cards": [
+   "074/070"
+  ]
+ },
+ "xy5t": {
+  "setName": "拡張パック「タイダルストーム」",
+  "title": "タイダルストーム",
+  "cards": [
+   "073/070"
+  ]
+ },
+ "cp1": {
+  "setName": "コンセプトパック「マグマ団VSアクア団 ダブルクライシス」",
+  "title": "ダブルクライシス",
+  "cards": [
+   "015/034"
+  ]
+ },
+ "xy6": {
+  "setName": "拡張パック「エメラルドブレイク」",
+  "title": "エメラルドブレイク",
+  "cards": [
+   "086/078"
+  ]
+ },
+ "xy7": {
+  "setName": "拡張パック「バンデットリング」",
+  "title": "バンデットリング",
+  "cards": [
+   "092/081"
+  ]
+ },
+ "cp2": {
+  "setName": "コンセプトパック「伝説キラコレクション」",
+  "title": "伝説キラコレクション",
+  "cards": [
+   "008/027"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/CP2/031099_P_PIKACHUUEX.jpg"
+ },
+ "xy8b": {
+  "setName": "拡張パック「青い衝撃」",
+  "title": "青い衝撃",
+  "cards": [
+   "063/059"
+  ]
+ },
+ "xy8r": {
+  "setName": "拡張パック「赤い閃光」",
+  "title": "赤い閃光",
+  "cards": [
+   "063/059"
+  ]
+ },
+ "xy9": {
+  "setName": "拡張パック「破天の怒り」",
+  "title": "破天の怒り",
+  "cards": [
+   "082/080"
+  ]
+ },
+ "cp3": {
+  "setName": "コンセプトパック「ポケキュンコレクション」",
+  "title": "ポケキュンコレクション",
+  "cards": [
+   "010/032"
+  ]
+ },
+ "xy10": {
+  "setName": "拡張パック「めざめる超王」",
+  "title": "めざめる超王",
+  "cards": [
+   "082/078"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/XY10-B/035844_P_BURAKKIEX.jpg"
+ },
+ "cp4": {
+  "setName": "プレミアムチャンピオンパック「EX×M×BREAK」",
+  "title": "EX×M×BREAK",
+  "cards": [
+   "049/131"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/CP4/031914_P_MGENGAEX.jpg"
+ },
+ "xy11b": {
+  "setName": "拡張パック「爆熱の闘士」",
+  "title": "爆熱の闘士",
+  "cards": [
+   "055/054"
+  ]
+ },
+ "xy11r": {
+  "setName": "拡張パック「冷酷の反逆者」",
+  "title": "冷酷の反逆者",
+  "cards": [
+   "057/054"
+  ]
+ },
+ "cp5": {
+  "setName": "コンセプトパック 「幻・伝説ドリームキラコレクション 」",
+  "title": "幻・伝説ドリームキラコレクション",
+  "cards": [
+   "017/036"
+  ]
+ },
+ "cp6": {
+  "setName": "拡張パック「20th Anniversary」",
+  "title": "20th Anniversary",
+  "cards": [
+   "091/087"
+  ],
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/CP6/035863_P_MRIZADONEX.jpg"
+ },
+ "xy171": {
+  "setName": "ハイクラスパック「THE BEST OF XY」",
+  "title": "THE BEST OF XY",
+  "cards": [
+   "180/171"
+  ],
+  "also": [
+   "THE BEST OF XY (ミラー仕様)"
+  ]
+ },
  "sm1s": {
   "setName": "拡張パック「コレクション サン」",
   "title": "コレクション サン",
