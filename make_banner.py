@@ -259,17 +259,30 @@ PCG = {
     'pwcp': pack('ワールドチャンピオンズパック', '006/108', 'star', (38, 22, 4), (160, 96, 14), (255, 232, 130),
                  kind='ポケモンカードゲーム', setName='ワールドチャンピオンズパック', code='WCP', tw=.6),
 }
+# ADV。絵の seed は 900 番台
+ADV = {
+    'ad1': pack('第1弾 拡張パック', '026/055', 'star', (20, 12, 40), (92, 56, 140), (255, 196, 120),
+                kind='ポケモンカードゲームADV', setName='第1弾 拡張パック'),
+    'ad2': pack('砂漠のきせき', '028/053', 'wind', (40, 26, 8), (150, 104, 40), (190, 255, 170),
+                kind='第2弾 拡張パック', setName='第2弾 拡張パック「砂漠のきせき」'),
+    'ad3': pack('天空の覇者', '047/054', 'wind', (6, 24, 50), (30, 110, 150), (150, 255, 150),
+                kind='第3弾 拡張パック', setName='第3弾 拡張パック「天空の覇者」'),
+    'adex': pack('マグマVSアクア ふたつの野望', '018/080', 'flame', (30, 8, 14), (120, 34, 40), (120, 200, 255),
+                 kind='強化拡張パックex1', setName='強化拡張パックex1「マグマVSアクア ふたつの野望」', tw=.62),
+    'ad4': pack('とかれた封印', '056/083', 'rock', (30, 14, 10), (120, 54, 34), (255, 196, 90),
+                kind='第4弾 拡張パック', setName='第4弾 拡張パック「とかれた封印」'),
+}
 for _v in [*SM.values(), *XY.values(), *BW.values()]:
     if 'img' in _v:
         _v['img'] = OFFICIAL + _v['img']
 for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *enumerate(SM.items(), 200),
                     *enumerate(XY.items(), 300), *enumerate(BW.items(), 400), *enumerate(LEGEND.items(), 500),
                     *enumerate(DPT.items(), 600), *enumerate(DP.items(), 700),
-                    *enumerate(PCG.items(), 800)]:
+                    *enumerate(PCG.items(), 800), *enumerate(ADV.items(), 900)]:
     _v.setdefault('code', _k.upper())
     _v.setdefault('seed', 100 + _i)
     _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
-PACKS = {**PCG, **DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
+PACKS = {**ADV, **PCG, **DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
 
 
 def lerp(a, b, t):
