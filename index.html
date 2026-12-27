@@ -246,11 +246,17 @@ body.progging #grid{padding-bottom:64px}
 #ttlpanel .tp-r{position:absolute;left:4%;bottom:5%;color:#fff;font-weight:700;font-size:clamp(9px,4.6cqw,14px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
 #ttlpanel .tp-m{position:absolute;left:26%;bottom:6%;color:#fff;font-weight:700;font-size:clamp(8px,4cqw,12px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
 #ttlpanel .tp-p{position:absolute;left:0;bottom:0;height:2px;background:var(--gold)}
+#ttlpanel .full .tp-r,#ttlpanel .tp-t.full span,#serpanel .full .sp-bar{color:#00e595}
+#ttlpanel .full .tp-p{background:#00e595}
+#ttlpanel .tp-o{position:sticky;top:0;z-index:2;display:flex;gap:5px;padding:5px 0;background:#0a0a20}
+#ttlpanel .tp-o button{flex:1;padding:6px 4px;font-size:11px;color:var(--sub);background:transparent;border:1px solid rgba(255,255,255,.2);border-radius:4px;cursor:pointer}
+#ttlpanel .tp-o button.on{color:#ffe680;border-color:var(--gold);background:rgba(255,230,0,.14);font-weight:700}
 #ttlpanel .tp-t{display:flex;gap:6px;padding:7px 6px;font-size:11px;color:#ffe680;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.05);user-select:none}
 #ttlpanel .tp-t:hover{background:rgba(255,230,0,.1)}
 #ttlpanel .tp-t.sel{background:rgba(255,230,0,.18);font-weight:700}
 #ttlpanel .tp-t span:first-child{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ttlpanel .tp-t span:last-child{flex:0 0 auto;font-size:9.5px;color:var(--sub);white-space:pre}
+#ttlpanel .tp-t.full span:last-child{color:#00e595}
 /* ── Clear Filter Button ── */
 #btn-clr-filter{display:none;background:rgba(255,80,0,.1);border:1px solid rgba(255,120,0,.5);border-radius:4px;font-size:9px;padding:4px 10px;cursor:pointer;color:rgba(255,160,50,.9);letter-spacing:1px;white-space:nowrap;transition:var(--t);flex-shrink:0}
 #btn-clr-filter.visible{display:inline-block}
@@ -262,6 +268,7 @@ body.progging #grid{padding-bottom:64px}
 .pkb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .pkb .pkb-c{position:absolute;right:7%;top:5%;height:90%;aspect-ratio:63/88;padding:0;border:0;background:none;cursor:pointer;transform:rotate(5deg);filter:drop-shadow(0 4px 10px rgba(0,0,0,.6))}
 .pkb .pkb-c img{width:100%;height:100%;object-fit:contain;border-radius:4%;display:block}
+.pkb .pkb-r.full{color:#00e595}
 .pkb .pkb-r{position:absolute;left:5%;bottom:7%;color:#fff;font-weight:700;font-size:clamp(10px,2.4cqw,20px);text-shadow:0 1px 3px #000;letter-spacing:.5px}
 #grid{flex:1;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;align-content:start}
 .empty{display:flex;align-items:center;justify-content:center;min-height:300px;grid-column:1/-1}
@@ -611,9 +618,9 @@ body.progging #grid{padding-bottom:64px}
         <span class="flbl">CATEGORY</span>
         <select class="csel" id="sel-type"><option value="">全カード種別</option></select>
         <span class="farr">›</span>
-        <select class="csel ser" id="sel-series"><option value="">全シリーズ</option></select><button class="fsnav" id="btn-ser-multi" title="シリーズの複数選択。押すと閉じない一覧が開き、続けて何個でも選べます（例: ADV と PCG）。PCはCtrl(⌘)を押しながら選んでも追加できます">＋</button>
+        <select class="csel ser" id="sel-series" title="Shift＋↓/↑ で次/前のシリーズ"><option value="">全シリーズ</option></select><button class="fsnav" id="btn-ser-multi" title="シリーズの複数選択。押すと閉じない一覧が開き、続けて何個でも選べます（例: ADV と PCG）。PCはCtrl(⌘)を押しながら選んでも追加できます">＋</button>
         <span class="farr">›</span>
-        <select class="csel ttl" id="sel-title"><option value="">全タイトル</option></select>
+        <select class="csel ttl" id="sel-title" title="Shift＋→/← で次/前のパック"><option value="">全タイトル</option></select>
         <select class="csel" id="sel-illust"><option value="">全イラストレーター</option></select>
       </div>
       <div class="frow">
@@ -1581,6 +1588,36 @@ function _titleCodes(){
   _tcodeCache=out; _tcodeN=db.cards.length;
   return out;
 }
+// シリーズは歴代の発売順に並べる。ここに無い新しいシリーズは最後に付く
+const _SER_ORDER=['PMCG','★neo','VS','web','e','ADV','PCG','DP','DPt','LEGEND','BW','XY','サン＆ムーン','ソード＆シールド','スカーレット＆バイオレット','MEGA'];
+const _serNo=s=>{const i=_SER_ORDER.indexOf(s); return i<0?99:i;};
+const _serCmp=(a,b)=>_serNo(a)-_serNo(b)||(a<b?-1:a>b?1:0);
+// バナーがまだ無い時代のパック（セット記号・発売順）。キー操作でのパック移動と、タイトルの並びに使う
+const _OLD_PACKS=['op00','op1','op2','op3','op4','opg1','opg2','neo1','neo2','neo3','neo4','vs','web','e1','e2','e3','e4','e5',
+  'ad1','ad2','ad3','adex','ad4','p1','p2','p3','p4','p5','p6','p7','p8','p9','dp1','dp2','dp3','dp4','dp5','dp6',
+  'pt1','pt2','pt3','pt4','l1-r','l1-l','l2-w','ll','l3-b'];
+// 全パックを発売順に。[{t:タイトル, s:シリーズ}]。ミラー版は元の弾と同じパックなので入れない
+function _packList(){
+  const ser=new Map(), byId=new Map();
+  for(const c of db.cards){
+    if(!c.setName||(c.hidden&&!fs.showHidden)) continue;
+    if(!ser.has(c.setName)) ser.set(c.setName,c.series||'');
+    const id=(c.setId||'').toLowerCase();
+    if(!byId.has(id)) byId.set(id,c.setName);
+  }
+  const ts=new Set(_OLD_PACKS.map(i=>byId.get(i)).filter(Boolean));
+  if(_banners) for(const [t,b] of _banners) if(t===b.setName&&ser.has(t)) ts.add(t);
+  // 取り込んだばかりでバナーがまだ無い新しい弾も、最後に付ける
+  const old=new Set([...ts].map(t=>ser.get(t)).filter(s=>_serNo(s)<_serNo('BW')));
+  for(const [t,s] of ser) if(!old.has(s)&&/^(強化)?拡張パック|^ハイクラスパック/.test(t)&&!/ミラー/.test(t)) ts.add(t);
+  return [...ts].map((t,i)=>({t,s:ser.get(t),i})).sort((a,b)=>_serCmp(a.s,b.s)||a.i-b.i);
+}
+// タイトルの並び。シリーズの発売順 → パックの発売順 → それ以外（デッキなど）は名前順
+function _ttlSorted(pool){
+  const ser=new Map(); for(const c of pool) if(c.setName&&!ser.has(c.setName)) ser.set(c.setName,c.series||'');
+  const no=new Map(_packList().map((p,i)=>[p.t,i]));
+  return [...ser.keys()].sort((a,b)=>_serCmp(ser.get(a),ser.get(b))||(no.get(a)??999)-(no.get(b)??999)||(a<b?-1:1));
+}
 function renderDropdowns(){
   const poolType  =_filteredExcluding('cardType');
   const poolSeries=_filteredExcluding('series');
@@ -1591,8 +1628,8 @@ function renderDropdowns(){
   // 出さないと「超で見ていて、次に水」に切り替えられなくなる
   const types =[...new Set(db.cards.filter(c=>!c.hidden||fs.showHidden)
                                    .map(c=>c.cardType).filter(Boolean))].sort();
-  const sers  =[...new Set(poolSeries.map(c=>c.series).filter(Boolean))].sort();
-  const titles=[...new Set(poolTitle.map(c=>c.setName).filter(Boolean))].sort();
+  const sers  =[...new Set(poolSeries.map(c=>c.series).filter(Boolean))].sort(_serCmp);
+  const titles=_ttlSorted(poolTitle);
   // イラストレーターは登録されているものが少ないので、種別と同じく常に全部出す。
   // 出さないと「いまの絞り込みに無い人」に切り替えられなくなる
   const ills  =[...new Set(db.cards.filter(c=>!c.hidden||fs.showHidden)
@@ -1934,7 +1971,7 @@ function _bannerHTML(){
   const src=k&&(b.img||k.customImage||k.image);   // img は晴れる屋2から画像が消えたカードの表示用
   return `<div class="pkb"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
     +(src?`<button class="pkb-c" data-act="bannercard" data-id="${esc(k.id)}" data-next="${esc(ks.slice(1).map(c=>c.id).join(','))}" title="${esc(k.name)}"><img src="${esc(_thumb(src,320))}" alt="${esc(k.name)}" onerror="_bannerNext(this)"></button>`:'')
-    +(set.length?`<div class="pkb-r">${_bannerRate(set)}</div>`:'')
+    +(set.length?`<div class="pkb-r${set.every(c=>c.owned>0)?' full':''}">${_bannerRate(set)}</div>`:'')
     +`</div>`;
 }
 function renderCards(opt){
@@ -2162,7 +2199,7 @@ function patchOwnedEl(c){
   if(!ci)return;
   ci.querySelector('.cown').textContent=c.owned||0;
   ci.classList.toggle('owned',c.owned>0);
-  const r=document.querySelector('.pkb-r'); if(r) r.textContent=_bannerRate(db.cards.filter(x=>x.setName===fs.title&&!x.hidden));
+  const r=document.querySelector('.pkb-r'); if(r){ const st=db.cards.filter(x=>x.setName===fs.title&&!x.hidden); r.textContent=_bannerRate(st); r.classList.toggle('full',st.every(x=>x.owned>0)); }
 }
 
 document.getElementById('grid').addEventListener('click',e=>{
@@ -2513,7 +2550,7 @@ const _serPanel=(()=>{
       const m=t.match(/\s{2,}(\d+%\s[█░]+)$/);   // 末尾の「 42% ████░░░░░░」を切り出す
       if(m){ bar=m[1]; t=t.slice(0,m.index); }
       const on=fs.series.has(o.value);
-      return `<div class="sp-it${on?' sel':''}" data-v="${esc(o.value)}">`
+      return `<div class="sp-it${on?' sel':''}${bar.startsWith('100%')?' full':''}" data-v="${esc(o.value)}">`
         +`<span class="sp-ck">${on?'✓':''}</span>`
         +`<span class="sp-nm">${esc(t)}</span><span class="sp-bar">${esc(bar)}</span></div>`;
     }).join('');
@@ -2582,7 +2619,7 @@ const _ttlPanel=(()=>{
   const el=document.createElement('div'); el.id='ttlpanel';
   document.body.appendChild(el);
   const sel=document.getElementById('sel-title');
-  let open=false;
+  let open=false, ord=localStorage.getItem('pokecards_ttl_order')||'';   // ''=発売順 / hi=％の高い順 / lo=低い順
   function place(){
     const r=sel.getBoundingClientRect(), m=innerWidth<=600;
     const w=m?innerWidth-12:Math.min(Math.max(r.width,560),innerWidth-16);
@@ -2601,20 +2638,24 @@ const _ttlPanel=(()=>{
       if(b) ban.push({...it,b,n:order.indexOf(o.value)}); else txt.push(it);
     }
     ban.sort((a,b)=>a.n-b.n);        // 発売順（バナーの登録順）。ミラー版は元の弾のすぐ後ろ
+    const byPct=l=>ord&&l.sort((a,b)=>ord==='hi'?b.pct-a.pct:a.pct-b.pct);   // 同じ％どうしは発売順のまま
+    byPct(ban);
     // 看板カードは1回の走査でまとめて探す
     const want=new Set(ban.flatMap(i=>i.b.cards.map(n=>i.b.setName+'|'+n))), found=new Map();
     if(want.size) for(const c of db.cards){const k=c.setName+'|'+c.cardNumber; if(want.has(k)&&!found.has(k)) found.set(k,c);}
-    const row=i=>`<div class="tp-t${i.on?' sel':''}" data-v="${esc(i.v)}"><span>${esc(i.t)}</span><span>${esc(i.bar)}</span></div>`;
+    const row=i=>`<div class="tp-t${i.on?' sel':''}${i.pct===100?' full':''}" data-v="${esc(i.v)}"><span>${esc(i.t)}</span><span>${esc(i.bar)}</span></div>`;
     const pic=i=>{
       const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(i.b.img||c.customImage||c.image);
       const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
-      return `<div class="tp-b${i.on?' sel':''}" data-v="${esc(i.v)}" title="${esc(i.t)}">`
+      return `<div class="tp-b${i.on?' sel':''}${i.pct===100?' full':''}" data-v="${esc(i.v)}" title="${esc(i.t)}">`
         +`<img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.t)}" loading="lazy">`
         +(src?`<span class="tp-c" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,120))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
         +`<span class="tp-r">${i.pct}%</span>${mir?`<span class="tp-m">${esc(mir)}</span>`:''}<span class="tp-p" style="width:${i.pct}%"></span></div>`;
     };
     const top=txt.filter(i=>!i.v||i.v===NONE_VAL), rest=txt.filter(i=>i.v&&i.v!==NONE_VAL);
-    el.innerHTML=top.map(row).join('')+(ban.length?`<div class="tp-g">${ban.map(pic).join('')}</div>`:'')+rest.map(row).join('');
+    byPct(rest);
+    el.innerHTML='<div class="tp-o">'+[['','発売順'],['hi','％が高い順'],['lo','％が低い順']].map(([k,n])=>`<button type="button" data-o="${k}"${k===ord?' class="on"':''}>${n}</button>`).join('')+'</div>'
+      +top.map(row).join('')+(ban.length?`<div class="tp-g">${ban.map(pic).join('')}</div>`:'')+rest.map(row).join('');
   }
   function show(){
     if(open) return;
@@ -2628,6 +2669,8 @@ const _ttlPanel=(()=>{
     removeEventListener('scroll',place,true); removeEventListener('resize',place);
   }
   el.addEventListener('click',e=>{
+    const o=e.target.closest('[data-o]');
+    if(o){ ord=o.dataset.o; try{localStorage.setItem('pokecards_ttl_order',ord);}catch(_){} build(); el.scrollTop=0; return; }
     const it=e.target.closest('[data-v]'); if(!it) return;
     hide(); sel.value=it.dataset.v; sel.dispatchEvent(new Event('change'));
     window.scrollTo(0,0);
@@ -2644,6 +2687,58 @@ const _ttlPanel=(()=>{
   for(const t of ['pointerdown','mousedown','click']) sel.addEventListener(t,tap);
   return {show,hide,isOpen:()=>open};
 })();
+// ── キーでパック・シリーズを移動 ──
+// Shift＋→/← 次/前のパック、Shift＋↓/↑ 次/前のシリーズ（どちらも発売順。→↓が新しいほう）
+// 所持・種別・並び順はそのまま持っていく（WANTのまま次の弾へ、ができるように）
+function _movePack(d,bySeries){
+  const L=_packList(); if(!L.length) return;
+  const at=fs.title?L.findIndex(p=>p.t===((_banners&&_banners.get(fs.title)||{}).setName||fs.title)):-1;
+  // いまいるシリーズ。タイトルを選んでいればその弾のもの
+  const cur=fs.title&&fs.title!==NONE_VAL?(at>=0?L[at].s:(db.cards.find(c=>c.setName===fs.title)||{}).series)
+           :[...fs.series].filter(s=>s!==NONE_VAL).sort(_serCmp)[d>0?fs.series.size-1:0];
+  let t='', s;
+  if(bySeries){
+    const S=[...new Set(db.cards.filter(c=>c.series&&(!c.hidden||fs.showHidden)).map(c=>c.series))].sort(_serCmp);
+    const i=S.indexOf(cur), n=i<0?(d>0?0:S.length-1):i+d;
+    if(n<0||n>=S.length) return;
+    s=S[n];
+  }else{
+    let n;
+    if(at>=0) n=at+d;                                       // 端まで来たら隣のシリーズへ続く
+    else if(cur){                                           // シリーズだけ選んでいるときは、その最初（最後）の弾から
+      n=d>0?L.findIndex(p=>p.s===cur):L.findLastIndex(p=>p.s===cur);
+      if(n<0) return;
+    }else n=d>0?0:L.length-1;
+    if(n<0||n>=L.length) return;
+    t=L[n].t; s=L[n].s;
+  }
+  fs.title=t;
+  if(bySeries||fs.series.size) fs.series=new Set([s]);
+  // 前の弾だけに効く絞り込みは外す。残すと移った先が0件になる
+  fs.search='';fs.illust='';fs.quickTag=null;fs.importedIds=null;
+  document.getElementById('srch').value='';_syncSrchX();
+  const badge=document.getElementById('import-badge'); if(badge) badge.style.display='none';
+  if(fs.rarities.size){
+    const has=new Set(db.cards.filter(c=>t?c.setName===t:c.series===s).map(c=>c.rarityLabel));
+    fs.rarities=new Set([...fs.rarities].filter(r=>has.has(r)));
+  }
+  _ttlPanel.hide(); _serPanel.hide();
+  renderAll();
+  window.scrollTo(0,0);
+}
+let _moveAt=0;
+addEventListener('keydown',e=>{
+  const k={ArrowRight:[1,false],ArrowLeft:[-1,false],ArrowDown:[1,true],ArrowUp:[-1,true]}[e.key];
+  if(!k||!e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.isComposing) return;
+  const a=document.activeElement;
+  if(a&&(a.isContentEditable||/^(INPUT|TEXTAREA)$/.test(a.tagName))) return;      // 文字の範囲選択を邪魔しない
+  if(document.querySelector('.ov.open,#be.open,#madd-ov.open')||document.getElementById('card-lb').style.display==='flex') return;
+  e.preventDefault();
+  if(a&&a.tagName==='SELECT') a.blur();
+  if(e.repeat&&Date.now()-_moveAt<300) return;              // 押しっぱなしで飛びすぎないように
+  _moveAt=Date.now();
+  _movePack(...k);
+});
 document.getElementById('sel-title').addEventListener('change',e=>{
   fs.title=e.target.value;renderCards();
 });
@@ -4057,7 +4152,7 @@ function renderBulkFilters(){
   const rarSel=document.getElementById('be-frar');
   // beSelIds がある場合はその範囲のカードのみを選択肢の母集合にする
   const base=beSelIds ? db.cards.filter(c=>beSelIds.has(c.id)) : db.cards;
-  const sers=[...new Set(base.map(c=>c.series).filter(Boolean))].sort();
+  const sers=[...new Set(base.map(c=>c.series).filter(Boolean))].sort(_serCmp);
   const ttls=[...new Set(base.filter(c=>!beFilter.series||c.series===beFilter.series).map(c=>c.setName).filter(Boolean))].sort();
   const rars=[...new Set(base.map(c=>c.rarityLabel).filter(Boolean))].sort();
   const curSer=beFilter.series, curTtl=beFilter.title, curRar=beFilter.rarity;
