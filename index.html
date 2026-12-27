@@ -1966,7 +1966,8 @@ function _bannerHTML(){
   const b=_banners&&fs.title&&_banners.get(fs.title);
   if(!b) return '';
   const set=db.cards.filter(c=>c.setName===fs.title&&!c.hidden);   // 収集率はいま見ている弾（ミラー版ならミラー版）
-  const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&c.cardNumber===n)).filter(c=>c&&(c.customImage||c.image));
+  const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&(c.cardNumber===n||c.name===n)))   // LEGENDは番号が無いので名前で指す
+    .filter(c=>c&&(c.customImage||c.image));
   const k=ks[0];
   const src=k&&(b.img||k.customImage||k.image);   // img は晴れる屋2から画像が消えたカードの表示用
   return `<div class="pkb"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
@@ -2642,7 +2643,7 @@ const _ttlPanel=(()=>{
     byPct(ban);
     // 看板カードは1回の走査でまとめて探す
     const want=new Set(ban.flatMap(i=>i.b.cards.map(n=>i.b.setName+'|'+n))), found=new Map();
-    if(want.size) for(const c of db.cards){const k=c.setName+'|'+c.cardNumber; if(want.has(k)&&!found.has(k)) found.set(k,c);}
+    if(want.size) for(const c of db.cards) for(const v of [c.cardNumber,c.name]){const k=c.setName+'|'+v; if(want.has(k)&&!found.has(k)) found.set(k,c);}
     const row=i=>`<div class="tp-t${i.on?' sel':''}${i.pct===100?' full':''}" data-v="${esc(i.v)}"><span>${esc(i.t)}</span><span>${esc(i.bar)}</span></div>`;
     const pic=i=>{
       const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(i.b.img||c.customImage||c.image);
@@ -4637,16 +4638,16 @@ const _TITLE_MAP2={
     'L1':'拡張パック「ソウルシルバーコレクション」',
     'B-fr':'バトルスタートデッキ「ブーバーン」',
     'B-g':'バトルスタートデッキ「ドダイトス」',
-    'B-l':'拡張パック「頂上大激突」',
+    'B-l':'バトルスタートデッキ「ライチュウ」',
     'B-w':'バトルスタートデッキ「カメックス」',
     'L1-l':'拡張パック「ソウルシルバーコレクション」',
     'L1-r':'拡張パック「ハートゴールドコレクション」',
     'L1-l-M':'ソウルシルバーコレクション (ミラー仕様)',
     'L1-r-M':'ハートゴールドコレクション (ミラー仕様)',
-    'L2-da':'拡張パック「よみがえる伝説」',
-    'L2-m':'構築スタンダードデッキ「バンギラス悪」',
-    'L2-w':'構築スタンダードデッキ「ハガネール鋼」',
-    'L2-w-M':'ハガネール鋼 (ミラー仕様)',
+    'L2-da':'構築スタンダードデッキ「バンギラス悪」',
+    'L2-m':'構築スタンダードデッキ「ハガネール鋼」',
+    'L2-w':'拡張パック「よみがえる伝説」',
+    'L2-w-M':'よみがえる伝説 (ミラー仕様)',
     'L3-B':'拡張パック「頂上大激突」',
     'L3-B-M':'頂上大激突 (ミラー仕様)',
     'L-BE':'エクストラレギュレーションBOX/LEGEND',

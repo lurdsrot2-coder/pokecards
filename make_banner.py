@@ -214,15 +214,27 @@ BW = {
     'ebb': pack('EXバトルブースト', '086/093', 'tech', (10, 10, 36), (56, 60, 150), (200, 220, 255), CON,
                 also=['コンセプトパック「EXバトルブースト」（ミラー）']),
 }
+# LEGEND。絵の seed は 600 番台。看板カードは番号が無いので名前で指す
+LEGEND = {
+    'l1h': pack('ハートゴールドコレクション', 'ホウオウLEGEND:初版', 'flame', (44, 12, 6), (190, 80, 16), (255, 226, 120), code='L1',
+                also=['ハートゴールドコレクション (ミラー仕様)']),
+    'l1s': pack('ソウルシルバーコレクション', 'ルギアLEGEND:初版', 'wave', (10, 18, 44), (70, 100, 150), (225, 240, 255), code='L1',
+                also=['ソウルシルバーコレクション (ミラー仕様)']),
+    'l2': pack('よみがえる伝説', 'ライコウ&スイクンLEGEND:初版', 'bolt', (22, 12, 54), (90, 60, 170), (170, 240, 255),
+               also=['よみがえる伝説 (ミラー仕様)']),
+    'll': pack('ロストリンク', 'ミュウ', 'swirl', (30, 6, 36), (130, 34, 120), (255, 180, 230), '強化パック'),
+    'l3': pack('頂上大激突', 'レックウザ&デオキシスLEGEND:初版', 'rock', (6, 28, 30), (24, 116, 90), (255, 200, 90),
+               also=['頂上大激突 (ミラー仕様)']),
+}
 for _v in [*SM.values(), *XY.values(), *BW.values()]:
     if 'img' in _v:
         _v['img'] = OFFICIAL + _v['img']
 for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *enumerate(SM.items(), 200),
-                    *enumerate(XY.items(), 300), *enumerate(BW.items(), 400)]:
+                    *enumerate(XY.items(), 300), *enumerate(BW.items(), 400), *enumerate(LEGEND.items(), 500)]:
     _v.setdefault('code', _k.upper())
     _v.setdefault('seed', 100 + _i)
     _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
-PACKS = {**BW, **XY, **SM, **SWSH, **PACKS}
+PACKS = {**LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
 
 
 def lerp(a, b, t):
