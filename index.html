@@ -281,10 +281,21 @@ body.progging #grid{padding-bottom:64px}
 .tls .tp-b.nob{border:1px solid rgba(255,230,0,.25)}
 .tls .tp-b.nob .tp-r{left:auto;right:4%;font-size:10px}
 @media(max-width:600px){
-  .tls-g{grid-template-columns:none;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:150px;overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .tls-g{grid-template-columns:none;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:150px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:rgba(255,230,0,.4) transparent;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
   .tls-h button{padding:5px 6px;font-size:10px}
   .tls .tp-x{font-size:10px}
 }
+/* パックの写真。公式の写真は左右に白い余白があるので、枠からはみ出させてパックだけ見せる */
+.pk{position:absolute;top:3%;height:94%;right:1.5%;overflow:hidden;border-radius:2%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6));z-index:1;padding:0;border:0;background:none}
+.pk+.pk{right:6.5%;z-index:0}
+.pk img{position:absolute;max-width:none;display:block}
+.pkb .pk{cursor:zoom-in}
+.pk1 .pkb-c,.pk1 .tp-c{right:12.3%}
+.pk2 .pkb-c,.pk2 .tp-c{right:17%;top:8%;height:84%}
+.pkb.nob{background:linear-gradient(110deg,#12122c,#2a1c4a 60%,#3a2a5c)}
+.pkb.nob .pkb-t{position:absolute;left:5%;top:14%;right:24%;color:#ffe680;font-weight:700;font-size:clamp(14px,4.4cqw,38px);line-height:1.25;text-shadow:0 1px 3px #000}
+.tls .pk1 .tp-x{right:18%}.tls .pk2 .tp-x{right:21%}
+.tls .tp-b.nob.pk1 .tp-r{right:18%}.tls .tp-b.nob.pk2 .tp-r{right:21%}
 #grid{flex:1;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;align-content:start}
 .empty{display:flex;align-items:center;justify-content:center;min-height:300px;grid-column:1/-1}
 .emsg{color:var(--sub);text-align:center;font-size:14px}
@@ -1925,8 +1936,10 @@ function _attachGridObserver(cards){
 // 隣を押してしまう事故が起きるため、裏からの再描画では並びを固定する。
 // ── パックのバナー ──
 // docs/banners/index.json に載っている弾だけ出す。作るのは make_banner.py
-let _banners=null;
-fetch('docs/banners/index.json').then(r=>r.ok?r.json():null).then(j=>{
+let _banners=null, _packs={};
+const _json=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+Promise.all([_json('docs/banners/index.json'),_json('docs/packs.json')]).then(([j,pk])=>{
+  if(pk) _packs=pk;
   if(!j) return;
   _banners=new Map(Object.entries(j).flatMap(([id,v])=>[v.setName,...(v.also||[])].map(n=>[n,{id,...v}])));
   if(!_viewIds) return;                      // 先に一覧が出ていたら、バナーだけ足す
@@ -1934,6 +1947,17 @@ fetch('docs/banners/index.json').then(r=>r.ok?r.json():null).then(j=>{
   const g=document.getElementById('grid');
   if(g.querySelector('.ci')&&!g.querySelector('.pkb')) g.insertAdjacentHTML('afterbegin',_bannerHTML());
 }).catch(()=>{});
+// パックの写真（公式の商品写真）。docs/packs.json … タイトル:[[写真のパス, 左, 上, 幅, 高さ, 縦横比],…]（パックが写っている範囲の割合）
+// 元の写真は1枚4MBのものもあるので、縮小サービスを通す。通じなければ元の写真を出す
+const _PK_BASE='https://www.pokemon-card.com';
+const _pkCls=t=>_packs[t]?' pk'+_packs[t].length:'';
+function _pkHTML(t,w){
+  return (_packs[t]||[]).map(([u,x,y,pw,ph,ar])=>{
+    const org=_PK_BASE+encodeURI(u);
+    return `<span class="pk" data-pk="${esc(org)}" style="aspect-ratio:${ar}"><img src="https://wsrv.nl/?url=${encodeURIComponent(org)}&amp;w=${w}&amp;output=webp" alt="" loading="lazy"`
+      +` style="width:${100/pw}%;height:${100/ph}%;left:${-100*x/pw}%;top:${-100*y/ph}%" onerror="this.onerror=null;this.src=this.parentNode.dataset.pk"></span>`;
+  }).join('');
+}
 function _ratePct(set){   // タイトル一覧の％と同じ数え方
   const own=set.filter(c=>c.owned>0).length;
   return own>=set.length?100:Math.min(99,Math.round(own/set.length*100));
@@ -1980,16 +2004,17 @@ async function _bannerNext(im){
 }
 function _bannerHTML(){
   const b=_banners&&fs.title&&_banners.get(fs.title);
-  if(!b) return '';
+  if(!b&&!_packs[fs.title]) return '';
   const set=db.cards.filter(c=>c.setName===fs.title&&!c.hidden);   // 収集率はいま見ている弾（ミラー版ならミラー版）
+  const rate=set.length?`<div class="pkb-r${set.every(c=>c.owned>0)?' full':''}">${_bannerRate(set)}</div>`:'';
+  if(!b) return `<div class="pkb nob${_pkCls(fs.title)}"><div class="pkb-t">${esc(fs.title)}</div>${_pkHTML(fs.title,640)}${rate}</div>`;   // バナーがまだ無い弾
   const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&(c.cardNumber===n||c.name===n)))   // LEGENDは番号が無いので名前で指す
     .filter(c=>c&&(c.customImage||c.image));
   const k=ks[0];
   const src=k&&(b.img||k.customImage||k.image);   // img は晴れる屋2から画像が消えたカードの表示用
-  return `<div class="pkb"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
+  return `<div class="pkb${_pkCls(fs.title)}"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
     +(src?`<button class="pkb-c" data-act="bannercard" data-id="${esc(k.id)}" data-next="${esc(ks.slice(1).map(c=>c.id).join(','))}" title="${esc(k.name)}"><img src="${esc(_thumb(src,320))}" alt="${esc(k.name)}" onerror="_bannerNext(this)"></button>`:'')
-    +(set.length?`<div class="pkb-r${set.every(c=>c.owned>0)?' full':''}">${_bannerRate(set)}</div>`:'')
-    +`</div>`;
+    +_pkHTML(fs.title,640)+rate+`</div>`;
 }
 // ── シリーズだけで絞ったときの収録タイトル一覧 ──
 // 押すとそのタイトルで絞る（◀ で戻れる）。並び順は収録タイトルのプルダウンと共通
@@ -2009,12 +2034,12 @@ function _tlsHTML(){
   const main=its.filter(i=>i.b||packs.has(i.v)), rest=its.filter(i=>!main.includes(i));
   const tile=i=>{
     const at=`data-tl="${esc(i.v)}" title="${esc(i.v)}"`, end=`<span class="tp-r">${i.pct}%</span><span class="tp-p" style="width:${i.pct}%"></span></div>`, full=i.pct===100?' full':'';
-    if(!i.b) return `<div class="tp-b nob${full}" ${at}><span class="tp-x">${esc(i.v)}</span>${end}`;
+    if(!i.b) return `<div class="tp-b nob${full}${_pkCls(i.v)}" ${at}><span class="tp-x">${esc(i.v)}</span>${_pkHTML(i.v,160)}${end}`;
     const n=i.b.cards[0], c=(by.get(i.b.setName)||[]).find(c=>c.cardNumber===n||c.name===n), src=c&&(i.b.img||c.customImage||c.image);
     const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
-    return `<div class="tp-b${full}" ${at}><img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.v)}" loading="lazy">`
+    return `<div class="tp-b${full}${_pkCls(i.v)}" ${at}><img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.v)}" loading="lazy">`
       +(src?`<span class="tp-c" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,120))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
-      +(mir?`<span class="tp-m">${esc(mir)}</span>`:'')+end;
+      +_pkHTML(i.v,160)+(mir?`<span class="tp-m">${esc(mir)}</span>`:'')+end;
   };
   const box=l=>l.length?`<div class="tls-g">${l.map(tile).join('')}</div>`:'';
   const btn=(k,n,on)=>`<button type="button" data-tls="${k}"${on?' class="on"':''}>${n}</button>`;
@@ -2031,6 +2056,8 @@ function _tlsRedraw(){
   if(e) e.outerHTML=h; else if(h) document.getElementById('grid').insertAdjacentHTML('afterbegin',h);
 }
 document.getElementById('grid').addEventListener('click',e=>{
+  const pk=e.target.closest('.pkb .pk');
+  if(pk){ document.getElementById('card-lb-img').src=pk.dataset.pk; document.getElementById('card-lb').style.display='flex'; return; }      // パックの写真は押すと拡大
   const o=e.target.closest('[data-tls]'), t=e.target.closest('[data-tl]');
   if(o){
     const k=o.dataset.tls;
@@ -2723,10 +2750,10 @@ const _ttlPanel=(()=>{
     const pic=i=>{
       const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(i.b.img||c.customImage||c.image);
       const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
-      return `<div class="tp-b${i.on?' sel':''}${i.pct===100?' full':''}" data-v="${esc(i.v)}" title="${esc(i.t)}">`
+      return `<div class="tp-b${i.on?' sel':''}${i.pct===100?' full':''}${_pkCls(i.v)}" data-v="${esc(i.v)}" title="${esc(i.t)}">`
         +`<img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.t)}" loading="lazy">`
         +(src?`<span class="tp-c" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,120))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
-        +`<span class="tp-r">${i.pct}%</span>${mir?`<span class="tp-m">${esc(mir)}</span>`:''}<span class="tp-p" style="width:${i.pct}%"></span></div>`;
+        +_pkHTML(i.v,160)+`<span class="tp-r">${i.pct}%</span>${mir?`<span class="tp-m">${esc(mir)}</span>`:''}<span class="tp-p" style="width:${i.pct}%"></span></div>`;
     };
     const top=txt.filter(i=>!i.v||i.v===NONE_VAL), rest=txt.filter(i=>i.v&&i.v!==NONE_VAL);
     byPct(rest);
