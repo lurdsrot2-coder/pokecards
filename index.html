@@ -4587,7 +4587,7 @@ document.getElementById('madd-body').addEventListener('paste',function(e){
 const _TITLE_MAP2={
   'PMCG':{
     'PMCG-P':'プロモーションカード「PMCG-P」',
-    'OPM':'映画公開記念パック','OPI':'イントロパック',
+    'OPM':'映画公開記念パック「サザンアイランド」','OPI':'イントロパック',
     'OPG2':'ジム拡張第2弾「闇からの挑戦」',
     'OPG-YN':'ポケモンジム第3弾「ヤマブキシティジムナツメ」',
     'OPG-GK':'ポケモンジム第3弾「グレンタウンジムカツラ」',
@@ -6757,12 +6757,15 @@ async function _applySetNames(){
     const r=await fetch(SETNAME_URL+'?t='+Date.now());
     if(!r.ok) return;
     const j=await r.json();
-    const ver=j.updatedAt||'';
+    // more … 同じ記号（空も含む）で only が何通りもあるときの追加分。[{setId,only,setName,over}]
+    const more=j.more||[];
+    const ver=j.updatedAt ? j.updatedAt+(more.length?'+'+more.length:'') : '';
     if(!ver || localStorage.getItem(SETNAME_KEY)===ver) return;
     const m=j.map||{};
     const hit=[];
     for(const c of db.cards){
-      const v=m[(c.setId||'').toLowerCase()];
+      const id=(c.setId||'').toLowerCase(), no=(c.cardNumber||'').toUpperCase();
+      const v=more.find(x=>x.setId===id && x.only && no===x.only.toUpperCase()) || m[id];
       if(!v) continue;
       // 同じ記号を2つの弾で使っていることがある（MG など）。
       // only があるときは、カード番号が合うものだけに入れる

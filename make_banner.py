@@ -289,6 +289,31 @@ E_VS_WEB = {
     'web': pack('ポケモンカード★web', '042/048', 'tech', (30, 8, 14), (124, 30, 36), (255, 200, 90),
                 kind='ポケモンカードゲーム', setName='ポケモンカード★web'),
 }
+# neo・PMCG。絵の seed は 1100 番台。この時代はカード番号が無いので名前で指す
+NEO_PMCG = {
+    'neo1': pack('金、銀、新世界へ...', 'ピチュー', 'star', (30, 24, 8), (140, 112, 40), (255, 240, 160),
+                 kind='拡張パック第1弾', setName='拡張パック第1弾「金、銀、新世界へ...」'),
+    'neo2': pack('遺跡をこえて...', 'ブラッキー', 'rock', (10, 14, 30), (48, 60, 96), (255, 220, 110),
+                 kind='拡張パック第2弾', setName='拡張パック第2弾「遺跡をこえて...」'),
+    'neo3': pack('めざめる伝説', 'ホウオウ', 'flame', (36, 10, 10), (156, 46, 30), (150, 240, 190),
+                 kind='拡張パック第3弾', setName='拡張パック第3弾「めざめる伝説」'),
+    'neo4': pack('闇、そして光へ...', 'やさしいカイリュー', 'swirl', (14, 10, 30), (70, 56, 120), (255, 236, 190),
+                 kind='拡張パック第4弾', setName='拡張パック第4弾「闇、そして光へ...」'),
+    'op00': pack('第1弾（初版）', 'ピカチュウ:初版', 'bolt', (36, 24, 6), (150, 104, 20), (255, 240, 130),
+                 kind='拡張パック', setName='拡張パック第1弾（初版）'),
+    'op1': pack('第1弾（再販）', 'カメックス', 'wave', (6, 22, 50), (26, 92, 160), (190, 236, 255),
+                kind='拡張パック', setName='拡張パック第1弾（再販）'),
+    'op2': pack('ポケモンジャングル', 'サンダース', 'leaf', (8, 34, 14), (34, 110, 44), (255, 236, 110),
+                kind='拡張パック第2弾', setName='拡張パック第2弾「ポケモンジャングル」'),
+    'op3': pack('化石の秘密', 'ゲンガー', 'rock', (24, 12, 34), (90, 52, 112), (230, 180, 255),
+                kind='拡張パック第3弾', setName='拡張パック第3弾「化石の秘密」'),
+    'op4': pack('ロケット団', 'わるいリザードン', 'flame', (16, 6, 8), (96, 18, 22), (255, 130, 90),
+                kind='拡張パック第4弾', setName='拡張パック第4弾「ロケット団」'),
+    'opg1': pack('リーダーズスタジアム', 'カスミのギャラドス', 'wave', (8, 26, 46), (30, 100, 140), (255, 214, 120),
+                 kind='ジム拡張第1弾', setName='ジム拡張第1弾「リーダーズスタジアム」'),
+    'opg2': pack('闇からの挑戦', 'カツラのリザードン', 'tech', (18, 8, 28), (84, 28, 70), (255, 170, 90),
+                 kind='ジム拡張第2弾', setName='ジム拡張第2弾「闇からの挑戦」'),
+}
 for _v in [*SM.values(), *XY.values(), *BW.values()]:
     if 'img' in _v:
         _v['img'] = OFFICIAL + _v['img']
@@ -296,11 +321,11 @@ for _i, (_k, _v) in [*enumerate(PACKS.items()), *enumerate(SWSH.items(), 100), *
                     *enumerate(XY.items(), 300), *enumerate(BW.items(), 400), *enumerate(LEGEND.items(), 500),
                     *enumerate(DPT.items(), 600), *enumerate(DP.items(), 700),
                     *enumerate(PCG.items(), 800), *enumerate(ADV.items(), 900),
-                    *enumerate(E_VS_WEB.items(), 1000)]:
+                    *enumerate(E_VS_WEB.items(), 1000), *enumerate(NEO_PMCG.items(), 1100)]:
     _v.setdefault('code', _k.upper())
     _v.setdefault('seed', 100 + _i)
     _v.setdefault('low', tuple(int(a * .55 + b * .45) for a, b in zip(_v['hot'], _v['mid'])))
-PACKS = {**E_VS_WEB, **ADV, **PCG, **DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
+PACKS = {**NEO_PMCG, **E_VS_WEB, **ADV, **PCG, **DP, **DPT, **LEGEND, **BW, **XY, **SM, **SWSH, **PACKS}
 
 
 def lerp(a, b, t):
