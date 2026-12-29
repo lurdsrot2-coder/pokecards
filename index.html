@@ -241,8 +241,6 @@ body.progging #grid{padding-bottom:64px}
 .tp-b>img{position:absolute;inset:0;width:100%;height:100%;display:block}
 .tp-b:hover{outline:1px solid var(--cyan)}
 .tp-b.sel{outline:2px solid var(--gold)}
-.tp-c{position:absolute;right:6%;top:5%;height:90%;aspect-ratio:63/88;transform:rotate(5deg);filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
-.tp-c img{width:100%;height:100%;object-fit:contain;border-radius:4%;display:block}
 .tp-r{position:absolute;left:4%;bottom:5%;color:#fff;font-weight:700;font-size:clamp(9px,4.6cqw,14px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
 .tp-m{position:absolute;left:26%;bottom:6%;color:#fff;font-weight:700;font-size:clamp(8px,4cqw,12px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
 .tp-p{position:absolute;left:0;bottom:0;height:2px;background:var(--gold)}
@@ -266,10 +264,14 @@ body.progging #grid{padding-bottom:64px}
 /* パックのバナー（タイトルで絞ったとき一覧の先頭に出す） */
 .pkb{grid-column:1/-1;position:relative;aspect-ratio:4/1;max-height:240px;width:100%;max-width:960px;margin:0 auto;border-radius:8px;overflow:hidden;background:var(--bg-c2);container-type:inline-size}
 .pkb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.pkb .pkb-c{position:absolute;right:7%;top:5%;height:90%;aspect-ratio:63/88;padding:0;border:0;background:none;cursor:pointer;transform:rotate(5deg);filter:drop-shadow(0 4px 10px rgba(0,0,0,.6))}
+.pkb .pkb-c{position:absolute;right:3.5%;top:7%;height:86%;aspect-ratio:63/88;padding:0;border:0;background:none;cursor:pointer;transform:rotate(-6deg);filter:drop-shadow(0 .4cqw 1cqw rgba(0,0,0,.6))}
+/* 斜めに切り抜いた看板カードの絵。置き方は index.json の art（make_banner.py が決める）、色の切り込みは _bnStyle */
+.bn-a{position:absolute;inset:0;clip-path:polygon(49.4% 0,var(--r) 0,calc(var(--r) - 7.8%) 100%,41.6% 100%)}
+.pkb .bn-a img,.tp-b .bn-a img{position:absolute;left:var(--al,40%);top:var(--at,-40%);width:var(--aw,50%);height:auto;max-width:none;display:block;filter:saturate(1.15) contrast(1.08)}
 .pkb .pkb-c img{width:100%;height:100%;object-fit:contain;border-radius:4%;display:block}
-.pkb .pkb-r.full{color:#00e595}
-.pkb .pkb-r{position:absolute;left:5%;bottom:7%;color:#fff;font-weight:700;font-size:clamp(10px,2.4cqw,20px);text-shadow:0 1px 3px #000;letter-spacing:.5px}
+.pkb .pkb-r{position:absolute;left:4.4%;bottom:7%;display:flex;align-items:center;gap:.6em;color:#fff;font-weight:900;font-size:clamp(10px,2.1cqw,20px);line-height:1.45;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.pkb .pkb-r b{background:var(--a,var(--gold));color:var(--g,#111);padding:0 .7em;transform:skewX(-12deg);font-style:italic;text-shadow:none}
+.pkb .pkb-r.full b{background:#00e595}
 /* シリーズだけで絞ったとき、一覧の先頭に出す収録タイトル。スマホは2段の横スクロールにして、カードの場所を取らない */
 .tls{grid-column:1/-1;min-width:0}
 .tls-h{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sub)}
@@ -290,13 +292,13 @@ body.progging #grid{padding-bottom:64px}
 .sback button{padding:7px 14px;font-size:12px;font-weight:700;color:#ff88ff;background:rgba(255,0,255,.1);border:1px solid rgba(255,0,255,.5);border-radius:5px;cursor:pointer}
 .sback button:hover{background:rgba(255,0,255,.25);color:#fff}
 /* パックの写真。公式の写真は左右に白い余白があるので、枠からはみ出させてパックだけ見せる */
-.pk{position:absolute;top:3%;height:94%;right:1.5%;overflow:hidden;border-radius:2%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6));z-index:1;padding:0;border:0;background:none}
-.pk+.pk{right:6.5%;z-index:0}
+.pk{position:absolute;top:6%;height:88%;right:2.2%;transform:rotate(4deg);overflow:hidden;border-radius:2%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6));z-index:1;padding:0;border:0;background:none}
+.pk+.pk{right:7.4%;transform:rotate(-2deg);z-index:0}
 .pk img{position:absolute;max-width:none;display:block}
 .pkb .pk{cursor:zoom-in}
-.pk1 .pkb-c,.pk1 .tp-c{right:12.3%}
-.pkw .pkb-c,.pkw .tp-c{right:15.5%}
-.pk2 .pkb-c,.pk2 .tp-c{right:17%;top:8%;height:84%}
+.pk1 .pkb-c{right:12.8%;top:14%;height:74%}
+.pkw .pkb-c{right:15.8%}
+.pk2 .pkb-c{right:17.6%;top:16%;height:70%}
 .pkb.nob{background:linear-gradient(110deg,#12122c,#2a1c4a 60%,#3a2a5c)}
 .pkb.nob .pkb-t{position:absolute;left:5%;top:14%;right:24%;color:#ffe680;font-weight:700;font-size:clamp(14px,4.4cqw,38px);line-height:1.25;text-shadow:0 1px 3px #000}
 .tls .pk1 .tp-x{right:18%}.tls .pk2 .tp-x{right:21%}
@@ -1943,7 +1945,7 @@ function _attachGridObserver(cards){
 // docs/banners/index.json に載っている弾だけ出す。作るのは make_banner.py
 let _banners=null, _packs={};
 const _json=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
-Promise.all([_json('docs/banners/index.json'),_json('docs/packs.json')]).then(([j,pk])=>{
+Promise.all([_json('docs/banners/index.json?b'),_json('docs/packs.json')]).then(([j,pk])=>{
   if(pk) _packs=pk;
   if(!j) return;
   _banners=new Map(Object.entries(j).flatMap(([id,v])=>[v.setName,...(v.also||[])].map(n=>[n,{id,...v}])));
@@ -1970,7 +1972,14 @@ function _ratePct(set){   // タイトル一覧の％と同じ数え方
   const own=set.filter(c=>c.owned>0).length;
   return own>=set.length?100:Math.min(99,Math.round(own/set.length*100));
 }
-const _bannerRate=set=>`${set.filter(c=>c.owned>0).length} / ${set.length}種　${_ratePct(set)}%`;
+const _bannerRate=set=>`<b>${_ratePct(set)}%</b>${set.filter(c=>c.owned>0).length} / ${set.length}種`;
+// バナーの色と絵の置き方。地・切り込み・線・差し色の面を、1枚の斜めの背景で描く（縦横比が4:1で固定なので、角度も位置も割合で決まる）
+function _bnStyle(b){
+  const [g,p,a]=b.color, [l,t,w,r]=b.art;
+  const q=x=>((x-480)*.9545-35.8)/9.879+50, st=[[g,0,374],[p,374,464],[a,464,477],[p,477,r],[a,r,1100]];   // 960×240 で見たときの、上の辺での位置
+  return `--g:${g};--a:${a};--r:${(r/9.6).toFixed(2)}%;--al:${l}%;--at:${t}%;--aw:${w}%;background:linear-gradient(107.35deg,${st.map(([c,x,y])=>`${c} ${q(x).toFixed(2)}% ${q(y).toFixed(2)}%`)})`;
+}
+const _BN_V='?b';   // 前のデザインの画像が端末に残っていても、新しいほうを読ませる
 // 看板カードの最新画像。一覧を開くと何枚も同時に頼まれるので、同時3件までにして、弾かれたら待ってやり直す。
 // 同じカードは1回だけ取って、バナー・一覧・ミラー版で使い回す
 const _banSrc=new Map(), _banWait=[];
@@ -1998,18 +2007,22 @@ function _bannerLatest(id){
 // 看板カードの画像が切れていたら、同じカードの最新画像を晴れる屋2から取って見せる（表示だけ。保存はしない）。
 // それも無ければ次の候補に替え、全部だめなら枠ごと消す
 async function _bannerNext(im){
-  const btn=im.parentNode, id=btn.dataset.id;
+  const btn=im.parentNode, id=btn.dataset.id, ban=im.closest('.pkb'), art=ban&&ban.querySelector('.bn-a img');   // 上のバナーでは、斜めの絵も同じカードに合わせる
   if(btn.dataset.tried!==id && id.startsWith('hareruya2-')){
     btn.dataset.tried=id;
     const src=await _bannerLatest(id);
-    if(src){ im.src=_thumb(src,320); return; }
+    if(src){ im.src=_thumb(src,320); if(art) art.src=_thumb(src,_bnW()); return; }
   }
   const ids=(btn.dataset.next||'').split(',').filter(Boolean);
   const c=ids.length&&getCard(ids.shift());
-  if(!c){ btn.remove(); return; }
+  if(!c){ btn.remove(); if(art) art.remove(); return; }
   btn.dataset.next=ids.join(','); btn.dataset.id=c.id; btn.title=im.alt=c.name||'';
   im.src=_thumb(c.customImage||c.image,320);
+  // 別のカードに替わったら、絵の置き方は標準に戻す
+  const el=ban||im.closest('.tp-b'); if(el) ['--al','--at','--aw'].forEach(v=>el.style.removeProperty(v));
+  if(art) art.src=_thumb(c.customImage||c.image,_bnW());
 }
+const _bnW=()=>innerWidth<=600?600:900;
 function _bannerHTML(){
   const b=_banners&&fs.title&&_banners.get(fs.title);
   if(!b&&!_packs[fs.title]) return '';
@@ -2020,7 +2033,9 @@ function _bannerHTML(){
     .filter(c=>c&&(c.customImage||c.image));
   const k=ks[0];
   const src=k&&(b.img||k.customImage||k.image);   // img は晴れる屋2から画像が消えたカードの表示用
-  return `<div class="pkb${_pkCls(fs.title)}"><img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.title)}">`
+  return `<div class="pkb${_pkCls(fs.title)}" style="${_bnStyle(b)}">`
+    +(src?`<span class="bn-a"><img src="${esc(_thumb(src,_bnW()))}" alt=""></span>`:'')
+    +`<img src="docs/banners/${esc(b.id)}.webp${_BN_V}" alt="${esc(b.title)}">`
     +(src?`<button class="pkb-c" data-act="bannercard" data-id="${esc(k.id)}" data-next="${esc(ks.slice(1).map(c=>c.id).join(','))}" title="${esc(k.name)}"><img src="${esc(_thumb(src,320))}" alt="${esc(k.name)}" onerror="_bannerNext(this)"></button>`:'')
     +_pkHTML(fs.title,640)+rate+`</div>`;
 }
@@ -2057,8 +2072,9 @@ function _tlsHTML(){
     if(!i.b) return `<div class="tp-b nob${full}${_pkCls(i.v)}" ${at}><span class="tp-x">${esc(i.v)}</span>${_pkHTML(i.v,160)}${end}`;
     const n=i.b.cards[0], c=(by.get(i.b.setName)||[]).find(c=>c.cardNumber===n||c.name===n), src=c&&(i.b.img||c.customImage||c.image);
     const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
-    return `<div class="tp-b${full}${_pkCls(i.v)}" ${at}><img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.v)}" loading="lazy">`
-      +(src?`<span class="tp-c" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,120))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
+    return `<div class="tp-b${full}${_pkCls(i.v)}" ${at} style="${_bnStyle(i.b)}">`
+      +(src?`<span class="bn-a" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,200))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
+      +`<img src="docs/banners/s/${esc(i.b.id)}.webp${_BN_V}" alt="${esc(i.v)}" loading="lazy">`
       +_pkHTML(i.v,160)+(mir?`<span class="tp-m">${esc(mir)}</span>`:'')+end;
   };
   const box=l=>l.length?`<div class="tls-g">${l.map(tile).join('')}</div>`:'';
@@ -2319,7 +2335,7 @@ function patchOwnedEl(c){
   if(!ci)return;
   ci.querySelector('.cown').textContent=c.owned||0;
   ci.classList.toggle('owned',c.owned>0);
-  const r=document.querySelector('.pkb-r'); if(r){ const st=db.cards.filter(x=>x.setName===fs.title&&!x.hidden); r.textContent=_bannerRate(st); r.classList.toggle('full',st.every(x=>x.owned>0)); }
+  const r=document.querySelector('.pkb-r'); if(r){ const st=db.cards.filter(x=>x.setName===fs.title&&!x.hidden); r.innerHTML=_bannerRate(st); r.classList.toggle('full',st.every(x=>x.owned>0)); }
   const t=c.setName&&document.querySelector(`.tls [data-tl="${CSS.escape(c.setName)}"]`);
   if(t){
     const p=_ratePct(db.cards.filter(x=>x.setName===c.setName&&fs.series.has(x.series)&&(!x.hidden||fs.showHidden)));
@@ -2772,9 +2788,9 @@ const _ttlPanel=(()=>{
     const pic=i=>{
       const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(i.b.img||c.customImage||c.image);
       const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
-      return `<div class="tp-b${i.on?' sel':''}${i.pct===100?' full':''}${_pkCls(i.v)}" data-v="${esc(i.v)}" title="${esc(i.t)}">`
-        +`<img src="docs/banners/s/${esc(i.b.id)}.webp" alt="${esc(i.t)}" loading="lazy">`
-        +(src?`<span class="tp-c" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,120))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
+      return `<div class="tp-b${i.on?' sel':''}${i.pct===100?' full':''}${_pkCls(i.v)}" data-v="${esc(i.v)}" title="${esc(i.t)}" style="${_bnStyle(i.b)}">`
+        +(src?`<span class="bn-a" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,200))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
+        +`<img src="docs/banners/s/${esc(i.b.id)}.webp${_BN_V}" alt="${esc(i.t)}" loading="lazy">`
         +_pkHTML(i.v,160)+`<span class="tp-r">${i.pct}%</span>${mir?`<span class="tp-m">${esc(mir)}</span>`:''}<span class="tp-p" style="width:${i.pct}%"></span></div>`;
     };
     const top=txt.filter(i=>!i.v||i.v===NONE_VAL), rest=txt.filter(i=>i.v&&i.v!==NONE_VAL);
