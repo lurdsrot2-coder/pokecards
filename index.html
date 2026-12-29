@@ -6738,6 +6738,7 @@ _idbReady.then(()=>loadDbAsync()).then(async d=>{
   setTimeout(()=>{try{_applyIllustrators();}catch(e){}},2500);
   setTimeout(()=>{try{_applySetNames();}catch(e){}},3000);
   setTimeout(()=>{try{_applyOwnedAdjust();}catch(e){}},3500);
+  setTimeout(()=>{try{_applyExTags();}catch(e){}},4000);
   setTimeout(()=>{try{_applyCostBackfill();}catch(e){}},4500);
 });
 </script>
@@ -6790,6 +6791,33 @@ async function _applySetNames(){
     }
     try{ localStorage.setItem(SETNAME_KEY, ver); }catch(e){}
   }catch(e){ console.warn('setName', e); }
+}
+// ── 「adv ex」「pcg ex」のタグ ─────────────────────────
+// ADV・PCG時代の「ポケモンex」に、クイックフィルター用のタグを付ける。
+// 付けるのは1回だけ。あとから手で外したタグを、付け直してしまわないため
+const EXTAG_KEY='pokecards_extag', EXTAG_VER='1', EX_TAGS={'ADV':'adv ex','PCG':'pcg ex'};
+// 「ウツギはかせの育てかた:バンギラスex」のようなトレーナーのカードは含めない
+const _isOldEx=c=>!!EX_TAGS[c.series] && /^[^:：*＊]+ex(?![a-z])/.test(c.name||'')
+  && !/サポーター|トレーナー|グッズ|どうぐ|エネルギー|スタジアム/.test(c.cardType||'');
+function _applyExTags(){
+  if(!db || !db.cards || !db.cards.length) return;
+  if(localStorage.getItem(EXTAG_KEY)===EXTAG_VER) return;
+  const hit=[], n={};
+  for(const [s,tag] of Object.entries(EX_TAGS)){
+    const t=db.cards.filter(c=>c.series===s && _isOldEx(c));
+    const no=t.filter(c=>!(c.quickTags||[]).includes(tag));
+    if(!t.length || no.length<t.length/2) continue;   // 別の端末で付けた分が、もう同期で来ている
+    for(const c of no){ c.quickTags=[...(c.quickTags||[]),tag]; hit.push(c); }
+    n[tag]=no.length;
+  }
+  if(hit.length){
+    for(const c of hit){ _pendingEdits[c.id]=c; _unsentIds.add(c.id); }
+    _idbPutPending(); _updateUnsentBadge();
+    saveDbDebounced();
+    renderAll();
+    alert('タグを付けました。\n'+Object.entries(n).map(([t,k])=>`${t}：${k}枚`).join('\n'));
+  }
+  try{ localStorage.setItem(EXTAG_KEY, EXTAG_VER); }catch(e){}
 }
 async function _applyIllustrators(){
   if(!db || !db.cards || !db.cards.length) return;
