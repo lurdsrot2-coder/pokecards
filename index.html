@@ -211,12 +211,11 @@ body.progging #grid{padding-bottom:64px}
 .fsnav:disabled{opacity:.25;cursor:default}
 .fsnav.on{background:rgba(0,245,255,.28);border-color:var(--cyan);color:#fff;font-weight:700}
 #btn-rar-multi{flex-shrink:0}
-/* シリーズの複数選択パネル。
-   ふつうのプルダウンは1つ選ぶと閉じてしまい複数選べないので、
-   ＋ON のあいだは開いたままのこれを代わりに出す */
+/* シリーズ選びのパネル。標準のプルダウンには絵を入れられないので、代わりにこれを出す。
+   ふつうは1つ選ぶと閉じ、＋ON のあいだは開いたままで続けて選べる */
 #serpanel{position:fixed;z-index:3000;display:none;flex-direction:column;background:#0a0a20;
   border:1px solid rgba(255,0,255,.5);border-radius:6px;box-shadow:0 12px 34px rgba(0,0,0,.65);
-  max-height:min(62vh,440px);overflow:hidden}
+  max-height:min(76vh,600px);overflow:hidden}
 #serpanel.open{display:flex}
 #serpanel .sp-hd{display:flex;align-items:center;gap:6px;padding:6px 8px;flex-shrink:0;
   border-bottom:1px solid rgba(255,0,255,.28);font-size:10px;font-weight:700;color:#ff88ff;white-space:nowrap}
@@ -229,6 +228,9 @@ body.progging #grid{padding-bottom:64px}
   cursor:pointer;border-bottom:1px solid rgba(255,255,255,.05);user-select:none}
 #serpanel .sp-it:hover{background:rgba(255,0,255,.12)}
 #serpanel .sp-it.sel{background:rgba(255,0,255,.18);color:#ff88ff;font-weight:700}
+/* バナーのあるシリーズは絵で並べる */
+#serpanel .sp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:5px;padding:5px}
+#serpanel .tp-b.sel::after{content:'✓';position:absolute;right:3%;top:8%;width:1.5em;line-height:1.5em;border-radius:50%;text-align:center;font-size:11px;font-weight:900;color:#111;background:var(--gold)}
 #serpanel .sp-ck{flex:0 0 12px;text-align:center;color:#ff88ff}
 #serpanel .sp-nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #serpanel .sp-bar{flex:0 0 auto;font-size:9.5px;color:var(--sub);white-space:pre;letter-spacing:0}
@@ -275,6 +277,7 @@ body.progging #grid{padding-bottom:64px}
 .pkb .pkb-r.full b{background:#00e595}
 /* シリーズだけで絞ったとき、一覧の先頭に出す収録タイトル。スマホは2段の横スクロールにして、カードの場所を取らない */
 .tls{grid-column:1/-1;min-width:0}
+.tls>.pkb{margin-bottom:8px}
 .tls-h{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sub)}
 .tls-h b{color:#ffe680;font-weight:700;margin-right:auto;white-space:nowrap}
 .tls-h button{padding:5px 8px;font-size:11px;color:var(--sub);background:transparent;border:1px solid rgba(255,255,255,.2);border-radius:4px;cursor:pointer;white-space:nowrap}
@@ -1944,10 +1947,11 @@ function _attachGridObserver(cards){
 // 隣を押してしまう事故が起きるため、裏からの再描画では並びを固定する。
 // ── パックのバナー ──
 // docs/banners/index.json に載っている弾だけ出す。作るのは make_banner.py
-let _banners=null, _packs={};
+let _banners=null, _packs={}, _serBan=new Map();   // _serBan … シリーズ名:バナー（docs/banners/series.json）
 const _json=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
-Promise.all([_json('docs/banners/index.json?b'),_json('docs/packs.json')]).then(([j,pk])=>{
+Promise.all([_json('docs/banners/index.json?b'),_json('docs/packs.json'),_json('docs/banners/series.json')]).then(([j,pk,sj])=>{
   if(pk) _packs=pk;
+  if(sj) _serBan=new Map(Object.entries(sj).map(([id,v])=>[v.name,{id,...v}]));
   if(!j) return;
   _banners=new Map(Object.entries(j).flatMap(([id,v])=>[v.setName,...(v.also||[])].map(n=>[n,{id,...v}])));
   if(!_viewIds) return;                      // 先に一覧が出ていたら、バナーだけ足す
@@ -2008,7 +2012,7 @@ function _bannerLatest(id){
 // 看板カードの画像が切れていたら、同じカードの最新画像を晴れる屋2から取って見せる（表示だけ。保存はしない）。
 // それも無ければ次の候補に替え、全部だめなら枠ごと消す
 async function _bannerNext(im){
-  const btn=im.parentNode, id=btn.dataset.id, ban=im.closest('.pkb'), art=ban&&ban.querySelector('.bn-a img');   // 上のバナーでは、斜めの絵も同じカードに合わせる
+  const btn=im.parentNode, id=btn.dataset.id||'', ban=im.closest('.pkb'), art=ban&&ban.querySelector('.bn-a img');   // 上のバナーでは、斜めの絵も同じカードに合わせる
   if(btn.dataset.tried!==id && id.startsWith('hareruya2-')){
     btn.dataset.tried=id;
     const src=await _bannerLatest(id);
@@ -2024,10 +2028,22 @@ async function _bannerNext(im){
   if(art) art.src=_thumb(c.customImage||c.image,_bnW());
 }
 const _bnW=()=>innerWidth<=600?600:900;
+// 上のバナーに出す収集率の対象。いま見ている弾（ミラー版ならミラー版）か、シリーズ全体
+const _bannerSet=()=>db.cards.filter(c=>!c.hidden&&(fs.title?c.setName===fs.title:fs.series.has(c.series)));
+function _serBannerHTML(){
+  const b=fs.series.size===1&&!fs.title&&_serBan.get([...fs.series][0]);
+  if(!b) return '';
+  const set=_bannerSet(), k=getCard(b.card), src=b.img||(k&&(k.customImage||k.image));
+  return `<div class="pkb" style="${_bnStyle(b)}">`
+    +(src?`<span class="bn-a"><img src="${esc(_thumb(src,_bnW()))}" alt="" fetchpriority="high"></span>`:'')
+    +`<img src="docs/banners/${esc(b.id)}.webp" alt="${esc(b.name)}" fetchpriority="high">`
+    +(src?`<button class="pkb-c"${k?` data-act="bannercard" data-id="${esc(k.id)}"`:''} title="${esc(k?k.name:b.name)}"><img src="${esc(_thumb(src,320))}" alt="" onerror="_bannerNext(this)"></button>`:'')
+    +(set.length?`<div class="pkb-r${set.every(c=>c.owned>0)?' full':''}">${_bannerRate(set)}</div>`:'')+`</div>`;
+}
 function _bannerHTML(){
   const b=_banners&&fs.title&&_banners.get(fs.title);
   if(!b&&!_packs[fs.title]) return '';
-  const set=db.cards.filter(c=>c.setName===fs.title&&!c.hidden);   // 収集率はいま見ている弾（ミラー版ならミラー版）
+  const set=_bannerSet();
   const rate=set.length?`<div class="pkb-r${set.every(c=>c.owned>0)?' full':''}">${_bannerRate(set)}</div>`:'';
   if(!b) return `<div class="pkb nob${_pkCls(fs.title)}"><div class="pkb-t">${esc(fs.title)}</div>${_pkHTML(fs.title,640)}${rate}</div>`;   // バナーがまだ無い弾
   const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&(c.cardNumber===n||c.name===n)))   // LEGENDは番号が無いので名前で指す
@@ -2059,7 +2075,8 @@ function _tlsHTML(){
   if(!fs.series.size||fs.title||fs.cardTypes.size||fs.illust||fs.search||fs.ownership!=='all'||fs.rarities.size||fs.quickTag||fs.importedIds) return '';
   const pool=db.cards.filter(c=>c.setName&&fs.series.has(c.series)&&(!c.hidden||fs.showHidden));
   const by=new Map(); for(const c of pool){ const g=by.get(c.setName); if(g) g.push(c); else by.set(c.setName,[c]); }
-  if(by.size<2) return '';
+  const sb=_serBannerHTML();
+  if(!by.size||(by.size<2&&!sb)) return '';
   const ord=localStorage.getItem('pokecards_ttl_order')||'', packs=new Set(_packList().map(p=>p.t));
   const its=_ttlSorted(pool).map(v=>({v,b:_banners&&_banners.get(v),set:by.get(v),pct:_ratePct(by.get(v))}));
   // ミラー版は元の弾のすぐ後ろに置く
@@ -2083,7 +2100,7 @@ function _tlsHTML(){
   return `<div class="tls"><div class="tls-h"><b>収録タイトル ${its.length}</b>`
     +(_tlsOff?'':btn('','発売順',!ord)+btn('hi','％高い順',ord==='hi')+btn('lo','％低い順',ord==='lo'))
     +btn('off',_tlsOff?'開く ▼':'閉じる ▲')+'</div>'
-    +(_tlsOff?'':box(main.length?main:rest)
+    +(_tlsOff?'':sb+box(main.length?main:rest)
       +(main.length&&rest.length?`<div class="tls-h" style="margin-top:6px">${btn('more',`デッキ・その他 ${rest.length}件 ${_tlsMore?'▲':'▼'}`,_tlsMore)}</div>`+(_tlsMore?box(rest):''):''))
     +'</div>';
 }
@@ -2336,7 +2353,7 @@ function patchOwnedEl(c){
   if(!ci)return;
   ci.querySelector('.cown').textContent=c.owned||0;
   ci.classList.toggle('owned',c.owned>0);
-  const r=document.querySelector('.pkb-r'); if(r){ const st=db.cards.filter(x=>x.setName===fs.title&&!x.hidden); r.innerHTML=_bannerRate(st); r.classList.toggle('full',st.every(x=>x.owned>0)); }
+  const r=document.querySelector('.pkb-r'); if(r){ const st=_bannerSet(); r.innerHTML=_bannerRate(st); r.classList.toggle('full',st.every(x=>x.owned>0)); }
   const t=c.setName&&document.querySelector(`.tls [data-tl="${CSS.escape(c.setName)}"]`);
   if(t){
     const p=_ratePct(db.cards.filter(x=>x.setName===c.setName&&fs.series.has(x.series)&&(!x.hidden||fs.showHidden)));
@@ -2660,9 +2677,8 @@ function _serPick(v,add){
   _dropStaleTitle();
   renderAll();
 }
-// ＋ON のあいだ、ネイティブのプルダウンの代わりに出す複数選択パネル。
-// selectは1つ選ぶと必ず閉じるため、続けて選べない（これが不満点だった）。
-// パネルは選んでも閉じず、その場で一覧に反映される。
+// ネイティブのプルダウンの代わりに出す、シリーズ選びのパネル。
+// ふつうは1つ選ぶと閉じる。＋ON のあいだ（とCtrlを押しているとき）は閉じず、続けて選べる。
 const _serPanel=(()=>{
   const el=document.createElement('div');
   el.id='serpanel';
@@ -2670,33 +2686,41 @@ const _serPanel=(()=>{
     +'<button type="button" data-a="clear">全解除</button>'
     +'<button type="button" data-a="close">閉じる</button></div><div class="sp-list"></div>';
   document.body.appendChild(el);
-  const list=el.querySelector('.sp-list'), num=el.querySelector('.sp-n');
+  const list=el.querySelector('.sp-list'), num=el.querySelector('.sp-n'), clr=el.querySelector('[data-a=clear]');
   const sel=()=>document.getElementById('sel-series');
   let open=false;
   function place(){
     const r=sel().getBoundingClientRect();
-    const w=Math.min(Math.max(r.width,270), innerWidth-16);
-    let left=r.left;
+    const m=innerWidth<=600, w=m?innerWidth-12:Math.min(Math.max(r.width,520), innerWidth-16);   // スマホは2列で全幅
+    let left=m?6:r.left;
     if(left+w>innerWidth-8) left=innerWidth-8-w;
-    el.style.left=Math.max(8,left)+'px';
+    el.style.left=(m?6:Math.max(8,left))+'px';
     el.style.top=(r.bottom+4)+'px';
     el.style.width=w+'px';
-    el.style.maxHeight='min(62vh,440px,'+Math.max(160,innerHeight-r.bottom-16)+'px)';
+    el.style.maxHeight='min(76vh,600px,'+Math.max(160,innerHeight-r.bottom-16)+'px)';
   }
   // 一覧は <select> の中身をそのまま流用する（収集率のゲージも作り直さずに済む）
   function sync(){
     if(!open) return;
     const items=[...sel().options].filter(o=>o.value!=='');
-    list.innerHTML=items.map(o=>{
+    const pic=[], txt=[];
+    items.forEach(o=>{
       let t=o.textContent.replace(/^✓\s*/,''), bar='';
       const m=t.match(/\s{2,}(\d+%\s[█░]+)$/);   // 末尾の「 42% ████░░░░░░」を切り出す
       if(m){ bar=m[1]; t=t.slice(0,m.index); }
-      const on=fs.series.has(o.value);
-      return `<div class="sp-it${on?' sel':''}${bar.startsWith('100%')?' full':''}" data-v="${esc(o.value)}">`
+      const on=fs.series.has(o.value), pct=parseInt(bar)||0, b=_serBan.get(o.value);
+      if(b){
+        const k=getCard(b.card), src=b.img||(k&&(k.customImage||k.image));
+        pic.push(`<div class="sp-it-b tp-b${on?' sel':''}${pct===100?' full':''}" data-v="${esc(o.value)}" title="${esc(t)}" style="${_bnStyle(b)}">`
+          +(src?`<span class="bn-a" data-id="${esc(k?k.id:'')}"><img src="${esc(_thumb(src,200))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
+          +`<img src="docs/banners/s/${esc(b.id)}.webp" alt="${esc(t)}"><span class="tp-r">${pct}%</span><span class="tp-p" style="width:${pct}%"></span></div>`);
+      }else txt.push(`<div class="sp-it${on?' sel':''}${bar.startsWith('100%')?' full':''}" data-v="${esc(o.value)}">`
         +`<span class="sp-ck">${on?'✓':''}</span>`
-        +`<span class="sp-nm">${esc(t)}</span><span class="sp-bar">${esc(bar)}</span></div>`;
-    }).join('');
-    num.textContent=fs.series.size?fs.series.size+'シリーズ選択中':'シリーズを選ぶ（複数可）';
+        +`<span class="sp-nm">${esc(t)}</span><span class="sp-bar">${esc(bar)}</span></div>`);
+    });
+    list.innerHTML=(pic.length?`<div class="sp-g">${pic.join('')}</div>`:'')+txt.join('');
+    num.textContent=!_serMulti&&fs.series.size<2?'シリーズを選ぶ':fs.series.size?fs.series.size+'シリーズ選択中':'シリーズを選ぶ（複数可）';
+    clr.textContent=_serMulti||fs.series.size>1?'全解除':'全シリーズ';
     place();   // 選ぶとヘッダの高さが変わることがあるので位置も取り直す
   }
   function show(){
@@ -2711,11 +2735,13 @@ const _serPanel=(()=>{
   }
   el.addEventListener('click',e=>{
     const b=e.target.closest('button[data-a]');
-    if(b){ if(b.dataset.a==='clear'){ _serPick('',false); sync(); } else hide(); return; }
-    const it=e.target.closest('.sp-it');
+    if(b){ if(b.dataset.a==='clear'){ _serPick('',false); if(_serMulti) sync(); else hide(); } else hide(); return; }
+    const it=e.target.closest('.sp-it,.sp-it-b');
     if(!it) return;
-    _serPick(it.dataset.v,true);   // パネルは閉じない。続けて選べるのが目的
-    sync();
+    const add=_serMulti||e.ctrlKey||e.metaKey;
+    _serPick(it.dataset.v,add);
+    if(add) sync();                // 複数選択では閉じない。続けて選べるのが目的
+    else{ hide(); window.scrollTo(0,0); }
   });
   // パネルの外を触ったら閉じる（selectそのものは開閉のトグルなので除く）
   addEventListener('pointerdown',e=>{
@@ -2729,11 +2755,10 @@ const _serPanel=(()=>{
 {
   const serEl=document.getElementById('sel-series');
   let _tapAt=0;
-  // ＋ON のときはネイティブのプルダウンを開かせない。
+  // ネイティブのプルダウンには絵を入れられないので開かせず、代わりにパネルを出す（複数選択でも、ふつうの1つ選びでも）。
   // 端末によって pointerdown / mousedown / click のどれで開くかが違うので
   // 全部で止めて、二重に開閉しないよう時間で弾く
   const tap=e=>{
-    if(!_serMulti) return;
     e.preventDefault(); e.stopPropagation();
     serEl.blur();
     if(Date.now()-_tapAt<400) return;

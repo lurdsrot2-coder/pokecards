@@ -7,6 +7,8 @@
 
   python make_banner.py          全部作る
   python make_banner.py sv8      題字は1つだけ作り、index.json は全部書き直す
+
+シリーズのバナーも同じ形で、ID は ser-xxx、まとめは series.json。
 """
 import colorsys, io, json, os, sys
 from PIL import Image
@@ -388,18 +390,46 @@ ART = {
 ART['cp3'] = ((.12, .11, .93, .56), .45, .25)      # 画像の左に白いふちがある
 ART['l1s'] = ((.05, .09, .95, .49), .5, .3)        # 2枚つなぎのカードの継ぎ目を外す
 ART['vs'] = ((.13, .15, .93, .47), .24, .27, 1)  # 顔が左端にある
+
+# シリーズのバナー。name はアプリのシリーズ名、card は看板カードのID、img は晴れる屋2から画像が消えたカードの表示用
+def series(name, year, sub, card, color, art, title=None, img=None):
+    return dict(name=name, title=(title or name).replace('|', ''), lines=title or name, code=year, kind=sub,
+                card='hareruya2-' + card, color=color, art=art, **({'img': img} if img else {}))
+
+
+GAME = 'ポケモンカードゲーム'
+SERIES = {
+    'ser-pmcg': series('PMCG', '1996', 'ポケットモンスターカードゲーム', '9013776056640', ('#1c0f33', '#5b3a9e', '#ffcf33'), ('old', .45, .27)),
+    'ser-neo': series('★neo', '2000', 'ポケモンカード★neo', '9013851423040', ('#0a1530', '#34549c', '#d9e4ff'), ((.12, .14, .88, .48), .34, .17), 'neo'),
+    'ser-vs': series('VS', '2001', 'ポケモンカード★VS', '9013918531904', ('#21100a', '#8f2f16', '#ffb52e'), ((.13, .15, .93, .47), .66, .2)),
+    'ser-web': series('web', '2001', 'ポケモンカード★web', '9013899428160', ('#1d0a0e', '#a3262a', '#ffd23a'), ('e', .5, .27)),
+    'ser-e': series('e', '2001', 'ポケモンカードe', '9013894545728', ('#170b33', '#6a2fa6', '#4fe3f0'), ('e', .5, .28)),
+    'ser-adv': series('ADV', '2003', 'ポケモンカードゲームADV', '9013977776448', ('#04172e', '#0f4f96', '#ff5a4d'), ('ex', .36, .3)),
+    'ser-pcg': series('PCG', '2004', GAME, '9122120958272', ('#140808', '#7d1a1a', '#ff7a2e'), ((.1, .13, .9, .45), .55, .26)),
+    'ser-dp': series('DP', '2006', 'ダイヤモンド・パール', '9014415688000', ('#1d0a24', '#8c2f86', '#ff9be0'), ((.3, .1, .955, .42), .78, .15, 1.16)),
+    'ser-dpt': series('DPt', '2008', 'プラチナ', '9014617440576', ('#0f0a2a', '#4b2ea0', '#ffc42e'), ('lvx', .35, .33)),
+    'ser-legend': series('LEGEND', '2009', 'ハートゴールド・ソウルシルバー', '9014765355328', ('#26120a', '#a85a12', '#ffe07a'), ((.05, .09, .95, .485), .57, .3)),
+    'ser-bw': series('BW', '2010', 'ブラック・ホワイト', '9015151296832', ('#0a0a0d', '#3a3d48', '#ff5a2e'), ('fa', .25, .33), img=OFFICIAL + 'BWP/028218_P_RESHIRAMUEX.jpg'),
+    'ser-xy': series('XY', '2013', 'エックス・ワイ', '9063538688320', ('#0a1030', '#2450b8', '#ff3d4f'), ((.07, .13, .93, .56), .55, .3)),
+    'ser-sm': series('サン＆ムーン', '2016', GAME, '9015837393216', ('#2b1406', '#c2560c', '#7fd4ff'), ((.16, .15, .94, .46), .5, .2)),
+    'ser-swsh': series('ソード＆シールド', '2019', GAME, '9016858378560', ('#06251c', '#12805a', '#ff5fa8'), ((.02, .17, .98, .6), .78, .42),
+                       img='https://wsrv.nl/?url=static.mycalinks.io/app/item/image/card/s7R/s7R_083.jpg&w=400&output=webp'),
+    'ser-sv': series('スカーレット＆バイオレット', '2023', GAME, '9017573278016', ('#2a0820', '#c01f3f', '#b48cff'), ((.05, .12, .95, .5), .43, .28), 'スカーレット|＆バイオレット'),
+    'ser-mega': series('MEGA', '2025', GAME, '9984761495872', ('#120824', '#6a1fb0', '#c8ff2e'), ('sar', .38, .32)),
+}
 RATIO = 88 / 63            # カードの縦横比
 
 
-def art(sid, right):
-    """絵の置き方を決める。960×240 の中で、題字の右端(right)と手前のカードの間に顔が来るようにする。
+def art(spec, right, edge=710):
+    """絵の置き方を決める。960×240 の中で、題字の右端(right)と手前のカードの左端(edge)の間に顔が来るようにする。
     返すのは画像の 左・上・幅（%）と、絵の右端の切り口（px）"""
-    kind, fx, fy, *zoom = ART[sid]
+    kind, fx, fy, *zoom = spec
     x0, y0, x1, y1 = FRAME.get(kind, kind)
-    aim = min(650, max(575, (right + 710) / 2))
-    w = max(240 / (y1 - y0) / RATIO, 390 / (x1 - x0)) * (zoom[0] if zoom else 1)
+    aim = min(edge - 60, max(575, (right + edge) / 2))
+    fill = min(830, edge + 65)          # ここまでは絵で埋める
+    w = max(240 / (y1 - y0) / RATIO, (fill - 385) / (x1 - x0)) * (zoom[0] if zoom else 1)
     while True:            # 切り口の内側が絵で埋まる、いちばん小さい倍率を探す
-        lo, hi = 775 - x1 * w, 401 - x0 * w          # 画像の左端が動ける範囲
+        lo, hi = fill - x1 * w, 401 - x0 * w          # 画像の左端が動ける範囲
         left = min(hi, max(lo, aim - fx * w))
         if lo <= hi and (abs(left + fx * w - aim) <= 45 or zoom) or w > 900:
             break
@@ -419,10 +449,13 @@ COLOR = {   # 自動で決めた色を差し替える弾（地・切り込み・
 
 
 def colors(sid):
-    p = PACKS[sid]
+    p = ALL[sid]
+    if 'color' in p:
+        return list(p['color'])
     return list(COLOR.get(sid) or (vivid(p['dark'], .5, .07, .13), vivid(p['mid'], .62, .3, .42), vivid(p['hot'], .95, .55, .62)))
 
 
+ALL = {**PACKS, **SERIES}
 PAGE = """<!doctype html><meta charset=utf-8>
 <link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Noto+Sans+JP:wght@900&display=block">
 <style>body{margin:0;background:none}#b{position:relative;width:960px;height:240px;overflow:hidden}
@@ -437,11 +470,11 @@ function draw(o){
   c.textContent=o.code;c.style.color=o.a;n.textContent=o.kind;
   b.style.setProperty('--g',o.g);
   t.innerHTML='';o.lines.forEach(l=>{const d=document.createElement('div');d.textContent=l;t.append(d)});
-  // 1行 80px / 2行 58px まで。幅に入らなければ字を小さくする。一覧用の小さい版は、読めるように大きく
-  let f=o.small?(two?74:112):(two?52:80);const max=o.small?640:560;
+  // 1行 80px / 2行 52px まで（シリーズの短い名前はもっと大きく）。幅に入らなければ字を小さくする。一覧用の小さい版は、読めるように大きく
+  let f=o.small?(two?74:o.big?130:112):(two?52:o.big?Math.max(80,142-o.lines[0].length*8):80);const max=o.small?640:560;
   t.style.fontSize=f+'px';t.style.fontSize=(f=Math.min(f,f*max/t.offsetWidth))+'px';
   t.style.webkitTextStrokeWidth=(o.small?20:two?12:14)+'px';
-  t.style.top=(o.small?(two?81:92):(two?121:136))-t.offsetHeight/2+'px';
+  t.style.top=(o.small?(two?81:92):(two?121:o.big?117:136))-t.offsetHeight/2+'px';
   return 40+t.offsetWidth+t.offsetHeight/o.lines.length*.2;
 }
 </script>"""
@@ -455,14 +488,14 @@ def work(ids):
         b = pw.chromium.launch()
         page = b.new_page(viewport=dict(width=960, height=240), device_scale_factor=4 / 3)
         page.set_content(PAGE, wait_until='networkidle')
-        text = ''.join(sorted(set(''.join(PACKS[i]['title'] + PACKS[i]['kind'] + PACKS[i]['code'] for i in ids))))
+        text = ''.join(sorted(set(''.join(ALL[i]['title'] + ALL[i]['kind'] + ALL[i]['code'] for i in ids))))
         ok = page.evaluate("""async t=>{const a=await document.fonts.load("80px 'Dela Gothic One'",t),
           b=await document.fonts.load("900 20px 'Noto Sans JP'",t);return a.length&&b.length}""", text)
         assert ok, '題字のフォントを読み込めませんでした'
         for sid in ids:
-            p = PACKS[sid]
+            p = ALL[sid]
             g, _, a = colors(sid)
-            o = dict(lines=LINES.get(sid, p['title']).split('|'), code=p['code'], kind=p['kind'], g=g, a=a)
+            o = dict(lines=(p.get('lines') or LINES.get(sid, p['title'])).split('|'), big=sid in SERIES, code=p['code'], kind=p['kind'], g=g, a=a)
             for small in (False, True):
                 r = page.evaluate('o=>draw(o)', {**o, 'small': small})
                 right.setdefault(sid, r)
@@ -476,21 +509,26 @@ def work(ids):
 def main(ids):
     from concurrent.futures import ProcessPoolExecutor
     os.makedirs(os.path.join(OUT, 's'), exist_ok=True)
-    path = os.path.join(OUT, 'index.json')
-    old = json.load(open(path, encoding='utf-8')) if ids else {}
-    ids = ids or list(PACKS)
+    files = [(os.path.join(OUT, 'index.json'), PACKS), (os.path.join(OUT, 'series.json'), SERIES)]
+    old = {}
+    for path, _ in files if ids else []:
+        if os.path.exists(path):
+            old.update(json.load(open(path, encoding='utf-8')))
+    ids = ids or list(ALL)
     n = min(4, os.cpu_count() or 1, len(ids))
     right = {}
     with ProcessPoolExecutor(n) as ex:                     # 1本だと時間がかかるので分けて描く
         for r in ex.map(work, [ids[i::n] for i in range(n)]):
             right.update(r)
-    index = {}
-    for sid, p in PACKS.items():
-        r = right.get(sid, old.get(sid, {}).get('right', 500))
-        index[sid] = {**{k: p[k] for k in ('setName', 'title', 'cards', 'also', 'img') if k in p},
-                      'color': colors(sid), 'art': art(sid, r), 'right': round(r)}
-    with open(path, 'w', encoding='utf-8') as fp:
-        json.dump(index, fp, ensure_ascii=False, indent=1)
+    for path, group in files:
+        index = {}
+        for sid, p in group.items():
+            r = round(right.get(sid, old.get(sid, {}).get('right', 500)))
+            ser = sid in SERIES                            # シリーズはパックの写真が無いぶん、手前のカードが右に寄る
+            index[sid] = {**{k: p[k] for k in ('name', 'setName', 'title', 'card', 'cards', 'also', 'img') if k in p},
+                          'color': colors(sid), 'art': art(p['art'], r, 785) if ser else art(ART[sid], r), 'right': r}
+        with open(path, 'w', encoding='utf-8') as fp:
+            json.dump(index, fp, ensure_ascii=False, indent=1)
 
 
 if __name__ == '__main__':

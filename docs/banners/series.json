@@ -1,0 +1,276 @@
+{
+ "ser-pmcg": {
+  "name": "PMCG",
+  "title": "PMCG",
+  "card": "hareruya2-9013776056640",
+  "color": [
+   "#1c0f33",
+   "#5b3a9e",
+   "#ffcf33"
+  ],
+  "art": [
+   34.45,
+   -59.64,
+   60.99,
+   841
+  ],
+  "right": 470
+ },
+ "ser-neo": {
+  "name": "★neo",
+  "title": "neo",
+  "card": "hareruya2-9013851423040",
+  "color": [
+   "#0a1530",
+   "#34549c",
+   "#d9e4ff"
+  ],
+  "art": [
+   34.4,
+   -48.04,
+   61.41,
+   841
+  ],
+  "right": 312
+ },
+ "ser-vs": {
+  "name": "VS",
+  "title": "VS",
+  "card": "hareruya2-9013918531904",
+  "color": [
+   "#21100a",
+   "#8f2f16",
+   "#ffb52e"
+  ],
+  "art": [
+   10.87,
+   -68.12,
+   81.28,
+   830
+  ],
+  "right": 292
+ },
+ "ser-web": {
+  "name": "web",
+  "title": "web",
+  "card": "hareruya2-9013899428160",
+  "color": [
+   "#1d0a0e",
+   "#a3262a",
+   "#ffd23a"
+  ],
+  "art": [
+   32.57,
+   -43.71,
+   57.94,
+   830
+  ],
+  "right": 329
+ },
+ "ser-e": {
+  "name": "e",
+  "title": "e",
+  "card": "hareruya2-9013894545728",
+  "color": [
+   "#170b33",
+   "#6a2fa6",
+   "#4fe3f0"
+  ],
+  "art": [
+   32.57,
+   -43.98,
+   57.94,
+   830
+  ],
+  "right": 163
+ },
+ "ser-adv": {
+  "name": "ADV",
+  "title": "ADV",
+  "card": "hareruya2-9013977776448",
+  "color": [
+   "#04172e",
+   "#0f4f96",
+   "#ff5a4d"
+  ],
+  "art": [
+   36.68,
+   -45.29,
+   56.53,
+   841
+  ],
+  "right": 373
+ },
+ "ser-pcg": {
+  "name": "PCG",
+  "title": "PCG",
+  "card": "hareruya2-9122120958272",
+  "color": [
+   "#140808",
+   "#7d1a1a",
+   "#ff7a2e"
+  ],
+  "art": [
+   32.06,
+   -43.9,
+   60.44,
+   830
+  ],
+  "right": 379
+ },
+ "ser-dp": {
+  "name": "DP",
+  "title": "DP",
+  "card": "hareruya2-9014415688000",
+  "color": [
+   "#1d0a24",
+   "#8c2f86",
+   "#ff9be0"
+  ],
+  "art": [
+   8.06,
+   -45.87,
+   82.09,
+   830
+  ],
+  "right": 287
+ },
+ "ser-dpt": {
+  "name": "DPt",
+  "title": "DPt",
+  "card": "hareruya2-9014617440576",
+  "color": [
+   "#0f0a2a",
+   "#4b2ea0",
+   "#ffc42e"
+  ],
+  "art": [
+   38.0,
+   -41.54,
+   53.9,
+   841
+  ],
+  "right": 329
+ },
+ "ser-legend": {
+  "name": "LEGEND",
+  "title": "LEGEND",
+  "card": "hareruya2-9014765355328",
+  "color": [
+   "#26120a",
+   "#a85a12",
+   "#ffe07a"
+  ],
+  "art": [
+   39.2,
+   -39.57,
+   51.5,
+   841
+  ],
+  "right": 544
+ },
+ "ser-bw": {
+  "name": "BW",
+  "title": "BW",
+  "card": "hareruya2-9015151296832",
+  "img": "https://www.pokemon-card.com/assets/images/card_images/large/BWP/028218_P_RESHIRAMUEX.jpg",
+  "color": [
+   "#0a0a0d",
+   "#3a3d48",
+   "#ff5a2e"
+  ],
+  "art": [
+   39.21,
+   -71.59,
+   64.13,
+   841
+  ],
+  "right": 310
+ },
+ "ser-xy": {
+  "name": "XY",
+  "title": "XY",
+  "card": "hareruya2-9063538688320",
+  "color": [
+   "#0a1030",
+   "#2450b8",
+   "#ff3d4f"
+  ],
+  "art": [
+   32.84,
+   -49.97,
+   57.65,
+   830
+  ],
+  "right": 290
+ },
+ "ser-sm": {
+  "name": "サン＆ムーン",
+  "title": "サン＆ムーン",
+  "card": "hareruya2-9015837393216",
+  "color": [
+   "#2b1406",
+   "#c2560c",
+   "#7fd4ff"
+  ],
+  "art": [
+   29.33,
+   -65.17,
+   77.76,
+   841
+  ],
+  "right": 613
+ },
+ "ser-swsh": {
+  "name": "ソード＆シールド",
+  "title": "ソード＆シールド",
+  "card": "hareruya2-9016858378560",
+  "img": "https://wsrv.nl/?url=static.mycalinks.io/app/item/image/card/s7R/s7R_083.jpg&w=400&output=webp",
+  "color": [
+   "#06251c",
+   "#12805a",
+   "#ff5fa8"
+  ],
+  "art": [
+   39.14,
+   -61.87,
+   48.29,
+   830
+  ],
+  "right": 615
+ },
+ "ser-sv": {
+  "name": "スカーレット＆バイオレット",
+  "title": "スカーレット＆バイオレット",
+  "card": "hareruya2-9017573278016",
+  "color": [
+   "#2a0820",
+   "#c01f3f",
+   "#b48cff"
+  ],
+  "art": [
+   39.2,
+   -34.53,
+   51.5,
+   841
+  ],
+  "right": 408
+ },
+ "ser-mega": {
+  "name": "MEGA",
+  "title": "MEGA",
+  "card": "hareruya2-9984761495872",
+  "color": [
+   "#120824",
+   "#6a1fb0",
+   "#c8ff2e"
+  ],
+  "art": [
+   38.84,
+   -58.08,
+   58.59,
+   841
+  ],
+  "right": 476
+ }
+}
