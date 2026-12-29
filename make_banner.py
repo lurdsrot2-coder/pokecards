@@ -341,6 +341,10 @@ FRAME = {   # 絵の範囲（左, 上, 右, 下）。枠やワザの文字が入
     'leg': (.05, .09, .95, .8), 'pri': (.09, .11, .91, .48), 'fa': (.04, .11, .96, .56), 'm': (.04, .13, .96, .52),
     'gx': (.05, .12, .95, .445), 'tag': (.06, .175, .94, .47), 'v': (.04, .185, .96, .57), 'sar': (.05, .155, .95, .53),
     'tr': (.06, .16, .94, .56), 'mega': (.04, .205, .96, .54), 'sm': (.05, .16, .95, .48),
+    # ここから下はデッキ・プロモで使うもの。n1〜n5 エネルギー / t1・t2・b トレーナー / br BREAK / vu V-UNION / ar AR
+    'n1': (.08, .22, .92, .93), 'n2': (.14, .1, .95, .93), 'n3': (.07, .13, .93, .6), 'n4': (.06, .16, .94, .93),
+    'n5': (.06, .2, .94, .93), 't1': (.08, .165, .92, .58), 't2': (.09, .17, .91, .49), 'b': (.1, .23, .9, .57),
+    'br': (.04, .265, .97, .7), 'vs': (.04, .185, .96, .53), 'm2': (.04, .2, .96, .5), 'tg2': (.06, .175, .94, .55), 'mk': (.06, .1, .94, .57), 'vu': (.04, .16, .96, .56), 'ar': (.05, .12, .95, .55),
 }
 ART = {
     'neo1': ('old', .48, .34), 'neo2': ('old', .46, .24), 'neo3': ('old', .5, .3), 'neo4': ('old', .47, .37),
@@ -417,24 +421,37 @@ SERIES = {
     'ser-sv': series('スカーレット＆バイオレット', '2023', GAME, '9017573278016', ('#2a0820', '#c01f3f', '#b48cff'), ((.05, .12, .95, .5), .43, .28), 'スカーレット|＆バイオレット'),
     'ser-mega': series('MEGA', '2025', GAME, '9984761495872', ('#120824', '#6a1fb0', '#c8ff2e'), ('sar', .38, .32)),
 }
+
+
+def edge(photo, p):
+    """手前のカードの左端（px）。商品写真の形で変わる（index.html の .pk1 / .pk2 / .pkx と合わせる）"""
+    if 'deck' not in p:
+        return 710
+    if not photo:
+        return 778
+    if photo[0][5] > .8:
+        return 670 if len(photo) > 1 else 699
+    return 665 if len(photo) > 1 else 681 if photo[0][5] > .56 else 710
+
+
 RATIO = 88 / 63            # カードの縦横比
 
 
-def art(spec, right, edge=710):
+def art(spec, right, edge=710, ratio=RATIO):
     """絵の置き方を決める。960×240 の中で、題字の右端(right)と手前のカードの左端(edge)の間に顔が来るようにする。
     返すのは画像の 左・上・幅（%）と、絵の右端の切り口（px）"""
     kind, fx, fy, *zoom = spec
     x0, y0, x1, y1 = FRAME.get(kind, kind)
     aim = min(edge - 60, max(575, (right + edge) / 2))
     fill = min(830, edge + 65)          # ここまでは絵で埋める
-    w = max(240 / (y1 - y0) / RATIO, (fill - 385) / (x1 - x0)) * (zoom[0] if zoom else 1)
+    w = max(240 / (y1 - y0) / ratio, (fill - 385) / (x1 - x0)) * (zoom[0] if zoom else 1)
     while True:            # 切り口の内側が絵で埋まる、いちばん小さい倍率を探す
         lo, hi = fill - x1 * w, 401 - x0 * w          # 画像の左端が動ける範囲
         left = min(hi, max(lo, aim - fx * w))
         if lo <= hi and (abs(left + fx * w - aim) <= 45 or zoom) or w > 900:
             break
         w += 4
-    top = max(240 - y1 * w * RATIO, min(-y0 * w * RATIO, 112 - fy * w * RATIO))
+    top = max(240 - y1 * w * ratio, min(-y0 * w * ratio, 112 - fy * w * ratio))
     return [round(left / 9.6, 2), round(top / 2.4, 2), round(w / 9.6, 2), round(min(841, left + x1 * w))]
 
 
@@ -455,7 +472,12 @@ def colors(sid):
     return list(COLOR.get(sid) or (vivid(p['dark'], .5, .07, .13), vivid(p['mid'], .62, .3, .42), vivid(p['hot'], .95, .55, .62)))
 
 
-ALL = {**PACKS, **SERIES}
+# デッキ・BOX・プロモなど、パック以外の収録タイトル。数が多いので docs/banners/decks.json に置く（発売順、1行1商品）
+DECKS = {}
+for _d in json.load(open(os.path.join(OUT, 'decks.json'), encoding='utf-8')):
+    DECKS[_d['id']] = {**_d, 'title': _d['title'].replace('|', ''), 'lines': _d['title'], 'deck': 1,
+                       **({'img': OFFICIAL + _d['img']} if 'img' in _d else {})}
+ALL = {**PACKS, **DECKS, **SERIES}
 PAGE = """<!doctype html><meta charset=utf-8>
 <link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Noto+Sans+JP:wght@900&display=block">
 <style>body{margin:0;background:none}#b{position:relative;width:960px;height:240px;overflow:hidden}
@@ -509,7 +531,7 @@ def work(ids):
 def main(ids):
     from concurrent.futures import ProcessPoolExecutor
     os.makedirs(os.path.join(OUT, 's'), exist_ok=True)
-    files = [(os.path.join(OUT, 'index.json'), PACKS), (os.path.join(OUT, 'series.json'), SERIES)]
+    files = [(os.path.join(OUT, 'index.json'), {**PACKS, **DECKS}), (os.path.join(OUT, 'series.json'), SERIES)]
     old = {}
     for path, _ in files if ids else []:
         if os.path.exists(path):
@@ -517,6 +539,7 @@ def main(ids):
     ids = ids or list(ALL)
     n = min(4, os.cpu_count() or 1, len(ids))
     right = {}
+    photos = json.load(open(os.path.join(HERE, 'docs', 'packs.json'), encoding='utf-8'))
     with ProcessPoolExecutor(n) as ex:                     # 1本だと時間がかかるので分けて描く
         for r in ex.map(work, [ids[i::n] for i in range(n)]):
             right.update(r)
@@ -525,8 +548,9 @@ def main(ids):
         for sid, p in group.items():
             r = round(right.get(sid, old.get(sid, {}).get('right', 500)))
             ser = sid in SERIES                            # シリーズはパックの写真が無いぶん、手前のカードが右に寄る
-            index[sid] = {**{k: p[k] for k in ('name', 'setName', 'title', 'card', 'cards', 'also', 'img') if k in p},
-                          'color': colors(sid), 'art': art(p['art'], r, 785) if ser else art(ART[sid], r), 'right': r}
+            index[sid] = {**{k: p[k] for k in ('name', 'setName', 'title', 'card', 'cards', 'also', 'img', 'deck') if k in p},
+                          'color': colors(sid), 'art': art(p.get('art') or ART[sid], r, 785 if ser else edge(photos.get(p['setName']), p), p.get('ratio', RATIO)), 'right': r,
+                          **({'kind': p['kind'] or p['code']} if 'deck' in p else {})}
         with open(path, 'w', encoding='utf-8') as fp:
             json.dump(index, fp, ensure_ascii=False, indent=1)
 
