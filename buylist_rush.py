@@ -314,7 +314,9 @@ def tc_json(path, tries=4):
     curlは200、urllibは429を返し続ける（時間をあけても変わらない）。
     Windows標準の curl.exe を使えば普通に取れる。
     """
+    global TC_LAST
     url = TC + path
+    TC_LAST = ''
     for i in range(tries):
         try:
             r = subprocess.run(
@@ -325,9 +327,12 @@ def tc_json(path, tries=4):
             out = r.stdout.decode('utf-8', 'replace')
             code = out.rsplit('\n', 1)[-1].strip()
             body = out.rsplit('\n', 1)[0]
+            TC_LAST = code
             if code == '200' and body.strip():
                 return json.loads(body)
             log('  retry %d: HTTP %s' % (i + 1, code or '?'))
+            if i + 1 >= tries:
+                break
             time.sleep(max(20 * (i + 1), 20) if code in ('429', '403', '503') else 3)
         except Exception as e:
             log('  retry %d: %s' % (i + 1, e))
@@ -409,56 +414,153 @@ def tc_parse(p, settitle):
     return out or None
 
 
+TC_LAST = ''
+TC_CACHE = os.path.join(HERE, '_tc_cache.json')
+# 読まなくていいコレクション。カードは収録弾のコレクションに全部入っているので、
+# 「All」（5.7万件・229ページ）や「新入荷」を読むのは丸ごと二度手間だった。
+# 海外版・サプライ・グッズ・鑑定品はそもそも対象外
+TC_COL_SKIP = ('英語版', '海外版', '多言語', '中国', '韓国', '鑑定', 'PSA',
+               'デッキシールド', 'デッキケース', 'プレイマット', 'スリーブ', 'ダメカン',
+               '汎用', 'サプライ', 'アパレル', 'フィギュア', 'ぬいぐるみ', 'グッズ', '雑貨',
+               'ファイル', 'リフィル', 'ディスプレイ', 'ストレージ', 'カードボックス',
+               '新品', '未開封', '絶版パック', 'ブースターパック', 'マスターキット')
+TC_COL_DUP = ('all', '新入荷', '新着商品', '最新弾', 'sale', 'ピカチュウ')
+# 1回の巡回で読むページ数の上限と間隔。以前は1回で約870ページを1秒おきに読み、
+# 12/23から何日も締め出された。何回かに分けて全体を回す
+TC_BUDGET_FULL, TC_BUDGET_LIGHT = 220, 90
+TC_GAP = 2.5
+TC_KEEP_DAYS = 5          # これより長く読めていないコレクションは出さない（売り切れが残るので）
+
+
+def _tc_target(col):
+    t = col.get('title') or ''
+    if not col.get('products_count'):
+        return False
+    if t.strip().lower() in TC_COL_DUP:
+        return False
+    if any(w in t for w in TC_COL_SKIP):
+        return False
+    # 「XY / BOX」「サン&ムーン / BOX」は未開封品の棚。
+    # 「MMB / メガマスターデッキビルドBOX …」はシングルの収録弾なので残す
+    if re.search(r'/\s*BOX\s*$', t):
+        return False
+    return True
+
+
 def tc_scrape():
-    """products.json は100ページ（2.5万件）で頭打ちになるので、
-    収録弾ごとのコレクションを1つずつたどる"""
+    """コレクション（収録弾）ごとに読み、結果を _tc_cache.json に覚えておく。
+
+    1回の巡回では上限ページまでしか読まない。店側で中身が変わったコレクション
+    （updated_at・件数が前回と違う）を先に、そのあと読んでから古い順に読む。
+    429が1回でも返ったら、そこでやめる（粘ると締め出しが長引く）"""
+    try:
+        cache = json.load(io.open(TC_CACHE, encoding='utf-8'))
+    except Exception:
+        cache = {}
     cols = []
-    for attempt in range(2):
-        for page in range(1, 6):
-            d = tc_json('/collections.json?limit=250&page=%d' % page)
-            c = d.get('collections') or []
-            if not c:
-                break
-            cols += c
-            time.sleep(.5)
-        if cols:
+    for page in range(1, 6):
+        d = tc_json('/collections.json?limit=250&page=%d' % page, tries=2)
+        c = d.get('collections') or []
+        if not c:
             break
-        log('  トレカキャンプの一覧が取れないので60秒待ちます')
-        time.sleep(60)
-    log('  トレカキャンプ コレクション %d件' % len(cols))
-    items, miss = {}, 0
-    for i, col in enumerate(cols):
+        cols += c
+        time.sleep(TC_GAP)
+    if not cols:
+        log('  トレカキャンプの一覧が取れないので今回は見送ります（HTTP %s）' % (TC_LAST or '?'))
+        return []
+    targets = [c for c in cols if _tc_target(c)]
+    alive = {c.get('handle') for c in targets}
+    for h in list(cache):
+        if h not in alive:
+            del cache[h]                  # 店がなくしたコレクション
+    now = time.time()
+
+    def changed(c):
+        e = cache.get(c.get('handle'))
+        return (not e or e.get('u') != c.get('updated_at')
+                or e.get('n') != c.get('products_count'))
+    def order(c):
+        e = cache.get(c.get('handle'))
+        if not e:
+            return (1, -_ts(c.get('updated_at')))
+        # 2日以上読んでいないものを最優先。毎晩ほとんどのコレクションが「変わった」に
+        # なるので、そうしないと変わらない弾がいつまでも読まれず古くなる
+        if now - e.get('t', 0) > 2 * 86400:
+            return (0, e.get('t', 0))
+        if changed(c):
+            return (2, -_ts(c.get('updated_at')))
+        return (3, e.get('t', 0))
+    targets.sort(key=order)
+    budget = TC_BUDGET_LIGHT if '--light' in sys.argv else TC_BUDGET_FULL
+    nchg = sum(1 for c in targets if changed(c))
+    log('  トレカキャンプ コレクション %d件（読む対象 %d・変わったもの %d）／今回は最大%dページ'
+        % (len(cols), len(targets), nchg, budget))
+    used, ncol, stopped = 0, 0, False
+    for col in targets:
+        h = col.get('handle') or ''
+        need = max(1, (int(col.get('products_count') or 0) + 249) // 250)
+        if used + need > budget and ncol:
+            break
         # 「#neo1_金、銀、新世界へ…」のような弾名。旧裏の絞り込みに使う
         settitle = (col.get('title') or '').split('/')[0].strip()
+        got_items, ok = [], True
         for page in range(1, 21):
             d = tc_json('/collections/%s/products.json?limit=250&page=%d'
-                        % (urllib.parse.quote(col.get('handle') or '', safe=''), page))
-            ps = d.get('products') or []
+                        % (urllib.parse.quote(h, safe=''), page), tries=1)
+            used += 1
             if not d:
-                # 429で弾かれ続けている。粘ると余計に閉じられるので早めに諦める
-                miss += 1
-                if miss >= 5:
-                    log('  トレカキャンプに繋がらないので今回は見送ります')
-                    return []
+                ok = False
                 break
-            miss = 0
-            if not ps:
-                break
+            ps = d.get('products') or []
             for p in ps:
-                if p.get('id') in items:
-                    continue
                 got = tc_parse(p, settitle)
                 if got:
-                    items[p['id']] = got          # 状態ごとに複数入ることがある
+                    got_items += got      # 状態ごとに複数入ることがある
             if len(ps) < 250:
                 break
-            time.sleep(1.0)
-        if (i + 1) % 100 == 0:
-            log('  トレカキャンプ %d/%d コレクション 累計%d件' % (i + 1, len(cols), len(items)))
-        time.sleep(.8)
-    out = [it for v in items.values() for it in v]     # 状態ごとに開く
-    log('  トレカキャンプ %d商品・%d件（状態ごと）' % (len(items), len(out)))
+            time.sleep(TC_GAP)
+        if not ok:
+            if TC_LAST in ('429', '403', '503'):
+                log('  トレカキャンプに「アクセスが多すぎる」と言われたので、ここでやめます'
+                    '（HTTP %s・%dページ目）' % (TC_LAST, used))
+                stopped = True
+                break
+            continue                      # そのコレクションだけ次回にまわす
+        cache[h] = {'u': col.get('updated_at'), 'n': col.get('products_count'),
+                    't': now, 'items': got_items}
+        ncol += 1
+        time.sleep(TC_GAP)
+    if ncol:
+        tmp = TC_CACHE + '.tmp'
+        with io.open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(cache, f, ensure_ascii=False)
+        os.replace(tmp, TC_CACHE)
+    fresh = [h for h in alive if h in cache and now - cache[h].get('t', 0) < TC_KEEP_DAYS * 86400]
+    log('  トレカキャンプ 今回 %dコレクション・%dページ読みました%s／覚えている %d/%d'
+        % (ncol, used, '（途中でやめた）' if stopped else '', len(fresh), len(alive)))
+    if not ncol:
+        return []                         # 何も新しく読めていない。前回のぶんを残す
+    # 覚えているのが全体の9割に満たないうちは出さない（出すと読めていない弾のカードが
+    # リストから消える）。最初の数回はここで貯めるだけになる
+    if len(fresh) < len(alive) * 0.9:
+        log('  トレカキャンプはまだ全体の%d%%しか読めていないので、今回は前回のぶんを残します'
+            % (100 * len(fresh) // max(1, len(alive))))
+        return []
+    items = {}
+    # 同じ商品が複数のコレクションに入っているので、新しく読んだほうを残す
+    for h in sorted(fresh, key=lambda h: cache[h].get('t', 0)):
+        for it in cache[h]['items']:
+            items[it['pid']] = it
+    out = list(items.values())
+    log('  トレカキャンプ %d件（状態ごと）' % len(out))
     return out
+
+
+def _ts(s):
+    try:
+        return datetime.datetime.fromisoformat(s or '').timestamp()
+    except Exception:
+        return 0
 
 
 # ── トレトク ─────────────────────────────────────────
