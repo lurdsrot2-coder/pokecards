@@ -238,6 +238,7 @@ body.progging #grid{padding-bottom:64px}
 #ttlpanel{position:fixed;z-index:3000;display:none;background:#0a0a20;border:1px solid rgba(255,230,0,.45);
   border-radius:6px;box-shadow:0 12px 34px rgba(0,0,0,.65);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:5px}
 #ttlpanel.open{display:block}
+#ttlpanel .tp-h{padding:8px 4px 2px;font-size:11px;font-weight:700;color:#ffe680}
 #ttlpanel .tp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:5px;margin:5px 0}
 .tp-b{position:relative;aspect-ratio:4/1;border-radius:5px;overflow:hidden;cursor:pointer;background:var(--bg-c2);container-type:inline-size;user-select:none}
 .tp-b>img{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -245,6 +246,7 @@ body.progging #grid{padding-bottom:64px}
 .tp-b.sel{outline:2px solid var(--gold)}
 .tp-r{position:absolute;left:4%;bottom:5%;color:#fff;font-weight:700;font-size:clamp(9px,4.6cqw,14px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
 .tp-m{position:absolute;left:26%;bottom:6%;color:#fff;font-weight:700;font-size:clamp(8px,4cqw,12px);line-height:1;text-shadow:0 1px 2px #000,0 0 3px #000}
+.tp-m{max-width:70%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25}.pk1 .tp-m{max-width:60%}.pk2 .tp-m,.pkx .tp-m{max-width:52%}
 .tp-p{position:absolute;left:0;bottom:0;height:2px;background:var(--gold)}
 .full .tp-r,#ttlpanel .tp-t.full span,#serpanel .full .sp-bar{color:#00e595}
 .full .tp-p{background:#00e595}
@@ -303,6 +305,9 @@ body.progging #grid{padding-bottom:64px}
 .pk1 .pkb-c{right:12.8%;top:14%;height:74%}
 .pkw .pkb-c{right:15.8%}
 .pk2 .pkb-c{right:17.6%;top:16%;height:70%}
+.pkx .pkb-c{right:14%;top:5%;height:74%}
+.pk2.pkx .pkb-c{right:17.2%;top:13%}
+.pks{background:#fff;border-radius:5%}
 .pkb.nob{background:linear-gradient(110deg,#12122c,#2a1c4a 60%,#3a2a5c)}
 .pkb.nob .pkb-t{position:absolute;left:5%;top:14%;right:24%;color:#ffe680;font-weight:700;font-size:clamp(14px,4.4cqw,38px);line-height:1.25;text-shadow:0 1px 3px #000}
 .tls .pk1 .tp-x{right:18%}.tls .pk2 .tp-x{right:21%}
@@ -1643,7 +1648,7 @@ function _packList(){
     if(!byId.has(id)) byId.set(id,c.setName);
   }
   const ts=new Set(_OLD_PACKS.map(i=>byId.get(i)).filter(Boolean));
-  if(_banners) for(const [t,b] of _banners) if(t===b.setName&&ser.has(t)) ts.add(t);
+  if(_banners) for(const [t,b] of _banners) if(t===b.setName&&!b.deck&&ser.has(t)) ts.add(t);
   // 取り込んだばかりでバナーがまだ無い新しい弾も、最後に付ける
   const old=new Set([...ts].map(t=>ser.get(t)).filter(s=>_serNo(s)<_serNo('BW')));
   for(const [t,s] of ser) if(!old.has(s)&&/^(強化)?拡張パック|^ハイクラスパック/.test(t)&&!/ミラー/.test(t)) ts.add(t);
@@ -1653,7 +1658,8 @@ function _packList(){
 function _ttlSorted(pool){
   const ser=new Map(); for(const c of pool) if(c.setName&&!ser.has(c.setName)) ser.set(c.setName,c.series||'');
   const no=new Map(_packList().map((p,i)=>[p.t,i]));
-  return [...ser.keys()].sort((a,b)=>_serCmp(ser.get(a),ser.get(b))||(no.get(a)??999)-(no.get(b)??999)||(a<b?-1:1));
+  if(_banners){ let i=500; for(const [t,b] of _banners) if(b.deck&&!no.has(t)) no.set(t,i++); }   // デッキ・その他も発売順（パックの後ろ）
+  return [...ser.keys()].sort((a,b)=>_serCmp(ser.get(a),ser.get(b))||(no.get(a)??9999)-(no.get(b)??9999)||(a<b?-1:1));
 }
 function renderDropdowns(){
   const poolType  =_filteredExcluding('cardType');
@@ -1965,11 +1971,18 @@ Promise.all([_json('docs/banners/index.json?b'),_json('docs/packs.json'),_json('
 // パックの写真（公式の商品写真）。docs/packs.json … タイトル:[[写真のパス, 左, 上, 幅, 高さ, 縦横比],…]（パックが写っている範囲の割合）
 // 元の写真は1枚4MBのものもあるので、縮小サービスを通す。通じなければ元の写真を出す
 const _PK_BASE='https://www.pokemon-card.com';
-const _pkCls=t=>_packs[t]?' pk'+_packs[t].length+(_packs[t][0][5]>.56?' pkw':''):'';   // pkw … 幅の広い袋・箱
+const _pkCls=t=>_packs[t]?' pk'+_packs[t].length+(_packs[t][0][5]>.8?' pkx':_packs[t][0][5]>.56?' pkw':''):'';   // pkw … 幅の広い袋・箱
+// 横長の箱（pkx）は、カードを隠しすぎない大きさにして右下に置く。2つあるときは上下に並べる。最後の1は白い背景ごと切り抜いた写真
 function _pkHTML(t,w){
-  return (_packs[t]||[]).map(([u,x,y,pw,ph,ar])=>{
+  const l=_packs[t]||[], two=l.length>1;
+  return l.map(([u,x,y,pw,ph,ar,wt],i)=>{
     const org=_PK_BASE+encodeURI(u);
-    return `<span class="pk" data-pk="${esc(org)}" style="aspect-ratio:${ar}"><img src="https://wsrv.nl/?url=${encodeURIComponent(org)}&amp;w=${w}&amp;output=webp" alt="" loading="lazy"`
+    let box='';
+    if(l[0][5]>.8){
+      const bw=two?Math.min(19,11*ar):Math.min(24,17+(ar-.8)*4), h=4*bw/ar;
+      box=`;height:${h.toFixed(1)}%;right:1.8%;top:${(two?(i?95-h:5):94-h).toFixed(1)}%`;
+    }else if(two&&ar>.56){ const h=88*.56/ar; box=`;height:${h.toFixed(1)}%;top:${(50-h/2).toFixed(1)}%`; }
+    return `<span class="pk${wt?' pks':''}" data-pk="${esc(org)}" style="aspect-ratio:${ar}${box}"><img src="https://wsrv.nl/?url=${encodeURIComponent(org)}&amp;w=${w}&amp;output=webp" alt="" loading="lazy"`
       +` style="width:${100/pw}%;height:${100/ph}%;left:${-100*x/pw}%;top:${-100*y/ph}%" onerror="this.onerror=null;this.src=this.parentNode.dataset.pk"></span>`;
   }).join('');
 }
@@ -2046,7 +2059,7 @@ function _bannerHTML(){
   const set=_bannerSet();
   const rate=set.length?`<div class="pkb-r${set.every(c=>c.owned>0)?' full':''}">${_bannerRate(set)}</div>`:'';
   if(!b) return `<div class="pkb nob${_pkCls(fs.title)}"><div class="pkb-t">${esc(fs.title)}</div>${_pkHTML(fs.title,640)}${rate}</div>`;   // バナーがまだ無い弾
-  const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&(c.cardNumber===n||c.name===n)))   // LEGENDは番号が無いので名前で指す
+  const ks=(b.cards||[]).map(n=>db.cards.find(c=>c.setName===b.setName&&(c.cardNumber===n||c.name===n||c.id===n)))   // LEGENDは番号が無いので名前、デッキはidで指す
     .filter(c=>c&&(c.customImage||c.image));
   const k=ks[0];
   const src=k&&(b.img||k.customImage||k.image);   // img は晴れる屋2から画像が消えたカードの表示用
@@ -2084,12 +2097,12 @@ function _tlsHTML(){
     const to=its.findIndex(i=>i.v===m.b.setName); if(to<0) continue;
     its.splice(its.indexOf(m),1); its.splice(its.findIndex(i=>i.v===m.b.setName)+1,0,m);
   }else its.sort((a,b)=>ord==='hi'?b.pct-a.pct:a.pct-b.pct);
-  const main=its.filter(i=>i.b||packs.has(i.v)), rest=its.filter(i=>!main.includes(i));
+  const main=its.filter(i=>(i.b&&!i.b.deck)||packs.has(i.v)), rest=its.filter(i=>!main.includes(i));
   const tile=i=>{
     const at=`data-tl="${esc(i.v)}" title="${esc(i.v)}"`, end=`<span class="tp-r">${i.pct}%</span><span class="tp-p" style="width:${i.pct}%"></span></div>`, full=i.pct===100?' full':'';
     if(!i.b) return `<div class="tp-b nob${full}${_pkCls(i.v)}" ${at}><span class="tp-x">${esc(i.v)}</span>${_pkHTML(i.v,160)}${end}`;
-    const n=i.b.cards[0], c=(by.get(i.b.setName)||[]).find(c=>c.cardNumber===n||c.name===n), src=c&&(i.b.img||c.customImage||c.image);
-    const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
+    const n=i.b.cards[0], c=(by.get(i.b.setName)||[]).find(c=>c.cardNumber===n||c.name===n||c.id===n), src=c&&(i.b.img||c.customImage||c.image);
+    const mir=i.v===i.b.setName?i.b.kind||'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';   // デッキ・その他は商品の種類
     return `<div class="tp-b${full}${_pkCls(i.v)}" ${at} style="${_bnStyle(i.b)}">`
       +(src?`<span class="bn-a" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,200))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
       +`<img src="docs/banners/s/${esc(i.b.id)}.webp${_BN_V}" alt="${esc(i.v)}" loading="lazy">`
@@ -2809,20 +2822,21 @@ const _ttlPanel=(()=>{
     byPct(ban);
     // 看板カードは1回の走査でまとめて探す
     const want=new Set(ban.flatMap(i=>i.b.cards.map(n=>i.b.setName+'|'+n))), found=new Map();
-    if(want.size) for(const c of db.cards) for(const v of [c.cardNumber,c.name]){const k=c.setName+'|'+v; if(want.has(k)&&!found.has(k)) found.set(k,c);}
+    if(want.size) for(const c of db.cards) for(const v of [c.cardNumber,c.name,c.id]){const k=c.setName+'|'+v; if(want.has(k)&&!found.has(k)) found.set(k,c);}
     const row=i=>`<div class="tp-t${i.on?' sel':''}${i.pct===100?' full':''}" data-v="${esc(i.v)}"><span>${esc(i.t)}</span><span>${esc(i.bar)}</span></div>`;
     const pic=i=>{
       const c=found.get(i.b.setName+'|'+i.b.cards[0]), src=c&&(i.b.img||c.customImage||c.image);
-      const mir=i.v===i.b.setName?'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';
+      const mir=i.v===i.b.setName?i.b.kind||'':(i.v.match(/([^(（：]*ミラー[^)）]*)[)）]?$/)||[])[1]||'';   // デッキ・その他は商品の種類
       return `<div class="tp-b${i.on?' sel':''}${i.pct===100?' full':''}${_pkCls(i.v)}" data-v="${esc(i.v)}" title="${esc(i.t)}" style="${_bnStyle(i.b)}">`
         +(src?`<span class="bn-a" data-id="${esc(c.id)}"><img src="${esc(_thumb(src,200))}" alt="" loading="lazy" onerror="_bannerNext(this)"></span>`:'')
         +`<img src="docs/banners/s/${esc(i.b.id)}.webp${_BN_V}" alt="${esc(i.t)}" loading="lazy">`
         +_pkHTML(i.v,160)+`<span class="tp-r">${i.pct}%</span>${mir?`<span class="tp-m">${esc(mir)}</span>`:''}<span class="tp-p" style="width:${i.pct}%"></span></div>`;
     };
+    const grid=l=>l.length?`<div class="tp-g">${l.map(pic).join('')}</div>`:'';
     const top=txt.filter(i=>!i.v||i.v===NONE_VAL), rest=txt.filter(i=>i.v&&i.v!==NONE_VAL);
     byPct(rest);
     el.innerHTML='<div class="tp-o">'+[['','発売順'],['hi','％が高い順'],['lo','％が低い順']].map(([k,n])=>`<button type="button" data-o="${k}"${k===ord?' class="on"':''}>${n}</button>`).join('')+'</div>'
-      +top.map(row).join('')+(ban.length?`<div class="tp-g">${ban.map(pic).join('')}</div>`:'')+rest.map(row).join('');
+      +top.map(row).join('')+grid(ban.filter(i=>!i.b.deck))+(ban.some(i=>i.b.deck)?'<div class="tp-h">デッキ・その他</div>':'')+grid(ban.filter(i=>i.b.deck))+rest.map(row).join('');
   }
   function show(){
     if(open) return;
@@ -5371,7 +5385,7 @@ async function _repoPutDelta(newOps){
   }catch(e){ _lastSyncErr='delta例外'; return false; }
 }
 // delta を data.json に畳み込んで delta.json を空にする
-async function _compactDelta(pushed){
+async function _compactDelta(pushed,base){
   const cfg=_loadConfig(); const {owner,repo}=_detectRepo();
   if(!cfg.gistToken||!owner||!repo) return;
   const H={Authorization:`token ${cfg.gistToken}`,Accept:'application/vnd.github+json'};
@@ -5388,9 +5402,14 @@ async function _compactDelta(pushed){
       let cur={ops:{}};
       try{ cur=JSON.parse(decodeURIComponent(escape(atob(String(j.content||'').replace(/\s+/g,''))))); }catch(e){ cur={ops:{}}; }
       const pm=new Map(pushed.cards.map(c=>[c.id,JSON.stringify(c)]));
+      // 送った内容と違っていても、前回の同期で知っていた内容（base）と同じなら、こちらが直す前の古いもの。
+      // これを「他端末の新しい変更」と取り違えて残すと、送ったばかりの＋1やタイトルが巻き戻る
+      // （2026-12-30 に再現。まとめて2,138件送ると50件が戻り、所持枚数も1枚減っていた）
+      const bm=new Map(((base&&base.cards)||[]).map(c=>[c.id,JSON.stringify(c)]));
       for(const [id,card] of Object.entries(cur.ops||{})){
-        if(card===null){ if(pm.has(id)) keep[id]=null; continue; }   // 未反映の削除は残す
-        if(pm.get(id)!==JSON.stringify(card)) keep[id]=card;         // 送った内容と違う＝新しい変更
+        if(card===null){ if(pm.has(id)&&(!base||bm.has(id))) keep[id]=null; continue; }   // 未反映の削除は残す
+        const v=JSON.stringify(card);
+        if(pm.get(id)!==v&&!(base&&bm.get(id)===v)) keep[id]=card;   // 送った内容とも、知っていた内容とも違う＝新しい変更
       }
     }
     const n=Object.keys(keep).length;
@@ -5404,11 +5423,11 @@ async function _compactDelta(pushed){
 // snap = 送信する内容を固定したスナップショット。
 // 送信中(数秒)に行われた編集を「送信済み」と誤認しないよう、必ず固定した内容で送る
 async function _pushChanges(snap){
-  const ops=_diffOps(_baseDb,snap);
+  const base=_baseDb, ops=_diffOps(base,snap);   // 送信中に基準が替わっても、比べた相手で畳み込む
   if(ops && Object.keys(ops).length===0) return true;        // 変更なし
   if(ops && await _repoPutDelta(ops)) return true;           // 差分で送れた（数十KB）
   const ok=await _repoPut(snap);                             // 全体送信
-  if(ok) await _compactDelta(snap);                          // 送った内容の分だけ畳み込む
+  if(ok) await _compactDelta(snap,base);                          // 送った内容の分だけ畳み込む
   return ok;
 }
 let _pushedSha = null; // 直近の送信で作られたコミットSHA（APIの反映遅延を避けるため応答から取る）
@@ -6828,8 +6847,9 @@ async function _applySetNames(){
       _idbPutPending(); _updateUnsentBadge();
       saveDbDebounced();
       renderDropdowns(); renderAll();
-      alert(hit.length+'件のカードに、正しいパック名を入れました。\n'
-           +[...new Set(hit.map(c=>c.setName))].join('\n'));
+      const ns=[...new Set(hit.map(c=>c.setName))];
+      alert(hit.length+'件のカードに、正しいタイトル名を入れました。\n'
+           +ns.slice(0,8).join('\n')+(ns.length>8?`\nほか ${ns.length-8}タイトル`:''));
     }
     try{ localStorage.setItem(SETNAME_KEY, ver); }catch(e){}
   }catch(e){ console.warn('setName', e); }
