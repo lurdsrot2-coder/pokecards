@@ -266,8 +266,9 @@ body.progging #grid{padding-bottom:64px}
 .pkb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .pkb .pkb-c{position:absolute;right:3.5%;top:7%;height:86%;aspect-ratio:63/88;padding:0;border:0;background:none;cursor:pointer;transform:rotate(-6deg);filter:drop-shadow(0 .4cqw 1cqw rgba(0,0,0,.6))}
 /* 斜めに切り抜いた看板カードの絵。置き方は index.json の art（make_banner.py が決める）、色の切り込みは _bnStyle */
+/* 縦横比は消さないこと。読み込み前の高さが0だと枠の外と見なされ、loading=lazy の絵がいつまでも読み込まれない */
 .bn-a{position:absolute;inset:0;clip-path:polygon(49.4% 0,var(--r) 0,calc(var(--r) - 7.8%) 100%,41.6% 100%)}
-.pkb .bn-a img,.tp-b .bn-a img{position:absolute;left:var(--al,40%);top:var(--at,-40%);width:var(--aw,50%);height:auto;max-width:none;display:block;filter:saturate(1.15) contrast(1.08)}
+.pkb .bn-a img,.tp-b .bn-a img{position:absolute;left:var(--al,40%);top:var(--at,-40%);width:var(--aw,50%);aspect-ratio:auto 63/88;height:auto;max-width:none;display:block;filter:saturate(1.15) contrast(1.08)}
 .pkb .pkb-c img{width:100%;height:100%;object-fit:contain;border-radius:4%;display:block}
 .pkb .pkb-r{position:absolute;left:4.4%;bottom:7%;display:flex;align-items:center;gap:.6em;color:#fff;font-weight:900;font-size:clamp(10px,2.1cqw,20px);line-height:1.45;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .pkb .pkb-r b{background:var(--a,var(--gold));color:var(--g,#111);padding:0 .7em;transform:skewX(-12deg);font-style:italic;text-shadow:none}
