@@ -316,6 +316,17 @@ body.progging #grid{padding-bottom:64px}
 .nen-l{top:78px;width:2px;opacity:.5}
 .nen-i .d{height:18px;font-size:11px;line-height:17px;font-weight:700;white-space:nowrap;color:#d5d6e6}
 .nen-i .d i{font-style:normal;color:#07070f;padding:0 6px 1px;margin-right:6px}
+.nen-i .d{overflow:hidden}
+.nen-i .d em{font-style:normal;margin-right:6px}
+.nen-i .d .hd{display:inline-block;margin-right:6px;letter-spacing:1px;color:#ff9a3d}
+.nen-i .d .hd s{text-decoration:none;color:#55566e}
+@media(max-width:600px){.nen-i .d i{padding:0 4px 1px;margin-right:4px}.nen-i .d em{margin-right:4px}.nen-i .d .hd{font-size:8px;letter-spacing:0;margin-right:4px;vertical-align:1px}}
+.nen-y small{font-size:11px;font-weight:700;color:#c4c5d8;margin-left:8px}
+.nen-q{position:absolute;top:52px;right:0;left:0;z-index:2;max-width:560px;max-height:calc(100% - 130px);margin-left:auto;overflow-y:auto;padding:14px 16px 18px;background:#14142a;border-bottom:2px solid #ffe600;font-size:13px;line-height:1.75}
+.nen-q[hidden]{display:none}
+.nen-q h4{margin:0 0 4px;font-size:14px;color:#ffe680}
+.nen-q p{margin:0 0 12px}.nen-q p:last-child{margin:0}
+.nen-q b{color:#ff9a3d;letter-spacing:1px}
 .nen-i .tp-b{border-radius:0 5px 5px 5px}
 .nen-i.on .tp-b{outline:3px solid #ffe600}
 .nen-m{flex:none;height:72px;padding:8px 14px;padding-bottom:max(6px,env(safe-area-inset-bottom));background:#0e0e1c}
@@ -2908,11 +2919,15 @@ const _ttlPanel=(()=>{
 // 発売日は docs/release.json（公式の商品一覧から）。'YYYY' は年だけわかるもの、'' は発売日が無いもの（プロモなど。シリーズの最初に置く）
 const _nen=(()=>{
   const el=document.createElement('div'); el.id='nen';
-  el.innerHTML='<div class="nen-h"><b>発売年表</b><button type="button" class="dk" aria-pressed="false">デッキ・BOXも出す</button><button type="button" class="x" aria-label="閉じる">✕</button></div><div class="nen-s" tabindex="-1"><div class="nen-w"></div></div><div class="nen-m"><div></div></div>';
+  el.innerHTML='<div class="nen-h"><b>発売年表</b><button type="button" class="dk" aria-pressed="false">デッキ・BOXも出す</button><button type="button" class="x q" aria-label="数字の見方" aria-expanded="false">？</button><button type="button" class="x c" aria-label="閉じる">✕</button></div><div class="nen-q" hidden><h4>製造枚数（推定・国内）</h4><p>弾ごとの枚数は公表されていないので、計算で出した目安です。実際とは大きくずれることがあります。<br>全世界の累計製造枚数（公表値）の約31％を国内分とみなし、そのうち拡張パックの分（約63％）を、その時期に売られていた弾で分けています。同じ時期の弾では、時価の高い弾ほど少なめに配っています。1996〜98年度だけは国内の出荷実績がもとです。発売から1年より後の増刷は数えていません。発売から1年以内の弾は、まだ増える途中の数字です。</p><h4>手に入りにくさ</h4><p><b>◆</b> ¥50まで　<b>◆◆</b> ¥150まで　<b>◆◆◆</b> ¥400まで　<b>◆◆◆◆</b> ¥1,000まで　<b>◆◆◆◆◆</b> それより上<br>その弾のC・U（ふつうのカード）の、いまの時価の真ん中の値で決めています。C・Uがほとんど無い弾には出ません。</p></div><div class="nen-s" tabindex="-1"><div class="nen-w"></div></div><div class="nen-m"><div></div></div>';
   document.body.appendChild(el);
   const $=q=>el.querySelector(q), sc=$('.nen-s'), wr=$('.nen-w'), map=$('.nen-m>div'), dkb=$('.dk');
   const day=d=>Date.UTC(+d.slice(0,4),d.length>4?+d.slice(5,7)-1:6,d.length>4?+d.slice(8):1)/864e5;
-  let rel=null, open=false, deck=false, M=null, keep=null;
+  let rel=null, prod=null, open=false, deck=false, M=null, keep=null;
+  const qb=$('.q'), qp=$('.nen-q'), help=on=>{ qp.hidden=!on; qb.setAttribute('aria-expanded',on); };
+  const oku=v=>v>=10?Math.round(v):v.toFixed(1);
+  // 手に入りにくさ1〜5。C・Uの時価の中央値から（5枚以上そろう弾だけ）
+  const hard=set=>{ const p=set.filter(c=>c.price>0&&(c.rarityLabel==='C'||c.rarityLabel==='U')).map(c=>c.price).sort((a,b)=>a-b); if(p.length<5) return null; const m=(p[(p.length-1)>>1]+p[p.length>>1])/2; return {m,n:m<=50?1:m<=150?2:m<=400?3:m<=1000?4:5}; };
   // 位置を決める。日付どおりに置き、入りきらないところだけ時間軸を伸ばす
   function build(){
     const by=new Map(); for(const c of db.cards) if(c.setName&&!c.hidden){ const g=by.get(c.setName); if(g) g.push(c); else by.set(c.setName,[c]); }
@@ -2945,13 +2960,16 @@ const _nen=(()=>{
     for(let y=y0;y<=y1;y++){ tk.push(Math.round(y===y0?24:pos(day(y+'-01-01')))); cnt.push({n:0,s:B[0]}); }
     for(const i of its){ const c=cnt[Y(i.d)-y0]; c.n++; c.s=i.b0; }
     const col=(s,n)=>((_serBan.get(s)||{}).color||['#12122c','#4a3a8c','#ffe600'])[n];
+    const info=i=>{ const n=prod&&prod.sets[i.v], h=i.dk?null:hard(by.get(i.v));
+      return (n?`<em title="国内の製造枚数（推定）">推定${oku(Math.max(.1,n))}億枚${(prod.note||{})[i.v]||''}</em>`:'')+(h?`<span class="hd" role="img" title="C・Uの時価の中央値 ¥${Math.round(h.m).toLocaleString()}" aria-label="手に入りにくさ5段階の${h.n}">${'◆'.repeat(h.n)}<s>${'◆'.repeat(5-h.n)}</s></span>`:''); };
+    const yr=(y,w)=>{ const v=prod&&prod.years[y]; return v&&w>=190?`<small>年度の国内 ${prod.real.includes(y)?`${oku(v)}億枚（実績）`:`推定${oku(v)}億枚`}</small>`:''; };
     const lab=i=>!i.r?(i.r===''?'日付なし':'発売日未登録'):i.r.length>4?i.r.split('-').map(Number).join('.'):i.r+'年';
     wr.style.width=W+'px';
     wr.innerHTML=B.map((s,n)=>{ const x=Math.round(bx[n]), w=Math.round((bx[n+1]??W)-bx[n]), b=_serBan.get(s);
         return `<div class="nen-t" style="left:${x}px;width:${w}px;background:${col(s,1)}"></div><button type="button" class="nen-b" data-s="${esc(s)}" title="${esc(s)}" style="left:${x}px;width:${w+(n<N-1?8:0)}px;background:${col(s,1)}"><span>${b?`<img src="docs/banners/s/${esc(b.id)}.webp" alt="${esc(s)}">`:esc(s)}</span></button>`; }).join('')
-      +tk.map((x,n)=>`<div class="nen-y" style="left:${x}px;width:${(tk[n+1]??W)-x-2}px"><span>${y0+n}</span></div>`).join('')
+      +tk.map((x,n)=>`<div class="nen-y" style="left:${x}px;width:${(tk[n+1]??W)-x-2}px"><span>${y0+n}${yr(y0+n,(tk[n+1]??W)-x)}</span></div>`).join('')
       +its.map(i=>`<div class="nen-l" style="left:${i.x}px;height:${i.y-60}px;background:${col(i.s,2)}"></div>`).join('')
-      +its.map(i=>`<div class="nen-i${i.v===fs.title?' on':''}" style="left:${i.x}px;top:${i.y}px;width:${TW}px"><div class="d"><i style="background:${col(i.s,2)}">${lab(i)}</i>${i.s!==i.b0?esc(i.s):''}</div>${_tileHTML(i,by).replace('<div ','<div role="button" tabindex="0" ')}</div>`).join('');
+      +its.map(i=>`<div class="nen-i${i.v===fs.title?' on':''}" style="left:${i.x}px;top:${i.y}px;width:${TW}px"><div class="d"><i style="background:${col(i.s,2)}">${lab(i)}</i>${info(i)}${i.s!==i.b0?esc(i.s):''}</div>${_tileHTML(i,by).replace('<div ','<div role="button" tabindex="0" ')}</div>`).join('');
     const mx=Math.max(...cnt.map(c=>c.n)), wy=100/ny;
     map.innerHTML=cnt.map((c,n)=>`<s style="left:${n*wy}%;width:${wy*.8}%;height:${Math.max(3,Math.round(34*c.n/mx))}px;background:${col(c.s,2)}"></s>`).join('')
       +cnt.map((c,n)=>n&&(y0+n)%5?'':`<u style="left:${n*wy}%">${y0+n}</u>`).join('')+'<em></em>';
@@ -2969,6 +2987,8 @@ const _nen=(()=>{
   async function show(){
     if(open) return;
     if(!rel){ rel=await _json('docs/release.json'); if(!rel){ alert('年表のデータを読み込めませんでした。電波のよいところで、もう一度押してください。'); return; } }
+    if(!prod) prod=await _json('docs/prod.json');      // 読めなくても年表は出す（枚数だけ出ない）
+    if(open) return;
     const cur=fs.title&&fs.title!==NONE_VAL?((_banners&&_banners.get(fs.title)||{}).setName||fs.title):'';
     if(cur&&_banners&&(_banners.get(cur)||{}).deck) deck=true;      // デッキを見ていたら、それが見える状態で開く
     open=true; el.classList.add('open'); document.documentElement.style.overflow='hidden';
@@ -2981,12 +3001,15 @@ const _nen=(()=>{
   function hide(){
     if(!open) return;
     if(M) keep=here();
-    open=false; el.classList.remove('open'); document.documentElement.style.overflow=''; wr.innerHTML=''; M=null;
+    help(false); open=false; el.classList.remove('open'); document.documentElement.style.overflow=''; wr.innerHTML=''; M=null;
   }
   const rebuild=()=>{ if(!open||!M) return; const h=here(); if(build()){ goTo(h); sync(); } };
   const pick=v=>{ const s=(db.cards.find(c=>c.setName===v&&c.series)||{}).series; hide(); clearFilters(true); if(s) fs.series=new Set([s]); fs.title=v; renderAll(); document.getElementById('sel-title').value=v; window.scrollTo(0,0); };
   el.addEventListener('click',e=>{
-    if(e.target.closest('.x')) return hide();
+    if(e.target.closest('.q')) return help(qp.hidden);
+    if(e.target.closest('.nen-q')) return;
+    if(!qp.hidden) return help(false);                 // 説明が出ているときは、まず閉じるだけ
+    if(e.target.closest('.c')) return hide();
     if(e.target.closest('.dk')){ deck=!deck; dkb.setAttribute('aria-pressed',deck); return rebuild(); }
     const t=e.target.closest('[data-tl]'), b=e.target.closest('.nen-b');
     if(t) pick(t.dataset.tl); else if(b){ const s=b.dataset.s; hide(); _seriesTop(s); }
@@ -2999,7 +3022,7 @@ const _nen=(()=>{
   addEventListener('keydown',e=>{                 // 開いている間は、裏のパック移動などのキーを効かせない
     if(!open) return;
     const k=e.key; e.stopPropagation();
-    if(k==='Escape') hide();
+    if(k==='Escape') qp.hidden?hide():help(false);
     else if(k==='ArrowRight'||k==='ArrowLeft'){ e.preventDefault(); sc.scrollBy({left:(k==='ArrowRight'?1:-1)*sc.clientWidth*.6,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}); }
     else if((k==='Enter'||k===' ')&&e.target.dataset&&e.target.dataset.tl){ e.preventDefault(); pick(e.target.dataset.tl); }
   },true);
