@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ポケカ買い得リスト：まとめてカート
 // @namespace    https://lurdsrot2-coder.github.io/pokecards/
-// @version      3.5
+// @version      3.6
 // @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2／遊々亭）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
 // @match        https://www.hobbystation-single.jp/pk/product/detail/*
 // @match        https://pokemon-card-fullahead.com/shopdetail/*
@@ -306,7 +306,7 @@
   }
   // 動き出したことを先に知らせる。これが届かないと、買い得リスト側は
   // 「スクリプトが入っていない／古い」と判断して確認待ちを戻す
-  tell({hello:1, ver:'3.4'});
+  tell({hello:1, ver:'3.6'});
   // 店で「在庫なし」と確認できたもの。買い得リスト側で「売切」にしてもらう。
   // 価格違い・店違い・押せなかった、は売り切れとは限らないので含めない
   const isSoldOut=res=>typeof res==='string' && /^(状態.の)?在庫なし$/.test(res);
@@ -496,19 +496,35 @@
       return x && x.querySelector('button.cart-button') && x; }, 15000);
     if(!c) return '画面が出ず／在庫なし';
     await sleep(600);
-    const plus=[...c.querySelectorAll('button.cart-button')].find(b=>b.innerText.trim()==='add');
-    if(!plus || plus.disabled) return '在庫なし';
-    plus.click();
-    // 数量を変えるとボタンが描き換わるので、押したあとで探し直す
+    // カートの中のこの商品の枚数（cartItems の quantity）
+    const inCart=()=>{ try{ return JSON.parse(sessionStorage.getItem('cartItems')||'[]')
+      .filter(x=>String(x.id)===id).reduce((s,x)=>s+(+x.quantity||0),0); }catch(_){ return 0; } };
+    // リストで×Nにしたぶん入れる。すでに入っている分は足さない（やり直しで増えないように）
+    const n=Math.max(1,+cur.n||1), have=inCart();
+    if(have>=n) return true;
+    // 数量欄は、カートに無い商品なら「入れる枚数」（0から）、もう入っている商品なら
+    // 「カートの合計枚数」が出ていて、ボタンも「数量を変更」になる。どちらも
+    // 欄の数が「カートに入れたあとの合計」になるよう＋を押す
+    const plus=()=>[...c.querySelectorAll('button.cart-button')].find(b=>b.innerText.trim()==='add');
+    const val=()=>+((c.querySelector('input.cart-input')||{}).value||0);
+    const total=()=>have>0 ? val() : have+val();
+    // 「＋」は押すたびに描き換わるので、毎回探し直す。在庫の上限で押せなくなったらそこまで
+    while(total()<n){
+      const p=plus(), before=val();
+      if(!p || p.disabled) break;
+      p.click();
+      if(!await waitFor(()=>val()>before, 3000)) break;
+    }
+    const fin=total();
+    if(fin<=have) return have ? '在庫が足りず'+have+'枚だけ入れた' : '在庫なし';
     const put=await waitFor(()=>[...c.querySelectorAll('button')].find(b=>
-      /カートに(追加|入れる)/.test(b.innerText) && !b.disabled), 5000);
+      /カートに(追加|入れる)|数量を変更/.test(b.innerText) && !b.disabled), 5000);
     if(!put) return '追加ボタンなし';
     await sleep(300);
     put.click();
     // 反映が遅いことがあるので、カートに載るのを最大6秒待つ
-    const inCart=()=>{ try{ return JSON.parse(sessionStorage.getItem('cartItems')||'[]')
-                                        .some(x=>String(x.id)===id); }catch(_){ return false; } };
-    return (await waitFor(inCart, 6000)) ? true : 'カートに入らず';
+    if(!await waitFor(()=>inCart()>=fin, 6000)) return 'カートに入らず';
+    return fin>=n ? true : '在庫が足りず'+fin+'枚だけ入れた';
   }
   // 押すとカート画面に移動する店。移動できたら、次の画面でこの続きをやる
   async function nav(){
