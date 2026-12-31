@@ -1151,6 +1151,23 @@ function _setBase(data){
   try{ _baseDb=JSON.parse(JSON.stringify(data)); _idbPutBase(_baseDb); }catch(e){}
   _unsentIds.clear();          // ここに来た＝送信成功。未送信の警告を解除する
 }
+// クラウドから取り込んだときの基準は、必ず「クラウドにあった中身」そのものにする。
+// 合流後の中身（この端末の＋1を含む）を基準にすると「もう送った」扱いになり、
+// 送れていない＋1が二度と送られない（2026-12-31 に判明。＋1してすぐ閉じると起きていた）
+function _setBaseFromCloud(cloud){
+  // 古い差分に隠れていたカードは基準から外す＝新しい中身を送り直して、差分のほうも直す
+  _setBase(_staleOps.size ? {...cloud, cards:cloud.cards.filter(c=>!_staleOps.has(c.id))} : cloud);
+  for(const id of Object.keys(_diffOps(_baseDb,db)||{})) _unsentIds.add(id);
+  _updateUnsentBadge();
+  return _unsentIds.size;      // まだクラウドに無い変更の件数
+}
+// 基準が無いときの合流。相手を土台にしつつ、こちらの操作のほうが新しいカードは残す
+function _mergeNoBase(mine,theirs){
+  const m=new Map(theirs.cards.map(c=>[c.id,c]));
+  for(const c of (mine.cards||[])){ const t=m.get(c.id); if(t && _editTs(c)>_editTs(t)) m.set(c.id,c); }
+  return {...theirs, cards:[...m.values()]};
+}
+function _editTs(c){ return Date.parse((c&&(c.editedAt||c.ownedAt))||0)||0; }
 // base=前回同期時点 / mine=この端末 / theirs=クラウド最新
 // 所持枚数だけは特別扱いする。カードが消えるより多く数えるほうがまだ安全なので、
 // 「どちらも基準から変えていないのに値が違う＝どこかで巻き戻った」ときは多い方を残す。
@@ -1224,19 +1241,25 @@ async function _mergeBeforePush(){
     const sha=await _remoteDataSha();
     if(sha && _lastSeenRemote && sha===_lastSeenRemote) return db; // 誰も変えていない＝そのまま
     if(sha && _pushedSha && sha===_pushedSha) return db;            // 最後に変えたのは自分＝そのまま
-    if(!_baseDb) return db;                                        // 基準が無ければ従来どおり
     const remote=await _repoGet();
     if(!remote||!Array.isArray(remote.cards)) return db;
-    const merged=_merge3(_baseDb,db,remote);
-    db=merged; _idbPut(db);                                        // 画面側にも反映
+    const merged=_baseDb ? _merge3(_baseDb,db,remote) : _mergeNoBase(db,remote);
+    db=merged; _setBaseFromCloud(remote); _idbPut(db);             // 画面側にも反映
     renderAllKeepView();   // 送信は裏で起きるので、見ている位置を動かさない
     return db;
   }catch(e){ console.warn('merge失敗',e); return db; }
 }
 function _idbPut(data){
-  if(!_idb){_warnNoPersist(location.protocol==='file:'?'file:// では保存領域が使えません':'IndexedDBが利用できません');return;}
-  try{_idb.transaction(IDB_STORE,'readwrite').objectStore(IDB_STORE).put(data,IDB_KEY);}
-  catch(e){console.error('idbPut',e);_warnNoPersist('保存エラー: '+e.message);}
+  // 書き終わったら true。始めただけでは保存できたことにならない（途中で閉じると消える）
+  if(!_idb){_warnNoPersist(location.protocol==='file:'?'file:// では保存領域が使えません':'IndexedDBが利用できません');return Promise.resolve(false);}
+  return new Promise(res=>{
+    try{
+      const tx=_idb.transaction(IDB_STORE,'readwrite');
+      tx.oncomplete=()=>res(true);
+      tx.onabort=tx.onerror=()=>{ _warnNoPersist('保存エラー: '+((tx.error&&tx.error.message)||'不明')); res(false); };
+      tx.objectStore(IDB_STORE).put(data,IDB_KEY);
+    }catch(e){console.error('idbPut',e);_warnNoPersist('保存エラー: '+e.message);res(false);}
+  });
 }
 function _idbGet(){
   return new Promise(res=>{
@@ -1291,8 +1314,9 @@ function loadDb(){return{cards:[],version:1};}
 
 function _doSave(){
   // IndexedDB に非同期保存（メインスレッドをブロックしない）
-  _idbPut(db);
+  const done=_idbPut(db);
   _writeFavIds();
+  return done;
 }
 // ★は買うために付ける印なので、手に入った（＋1した）時点で役目が終わる。
 // 外し忘れて買い得リストに出続けるのを防ぐため、＋1したら自動で外す
@@ -1385,18 +1409,22 @@ function _updateUnsentBadge(){
       +(last?`\n直近の失敗: ${last.m}（${new Date(last.t).toLocaleTimeString('ja-JP')}）`:'');
   }
 }
-// 全体保存が完了したらジャーナルは不要になるので消す
-function _clearPending(){
-  if(!Object.keys(_pendingEdits).length)return;
-  _pendingEdits={};
-  _idbPutPending();
-  // 保存済みの控えを残すと、あとで −1 した値を古い値で上書きしてしまう
-  try{ localStorage.removeItem('pokecards_pending_v1'); }catch(e){}
+// 全体保存が「書き終わったら」控えを消す。待たずに消すと、書いている途中で
+// 閉じたときに両方なくなる。待つあいだに変わったカードの控えは残す
+function _saveAndClear(){
+  const was={}; for(const [id,c] of Object.entries(_pendingEdits)) was[id]=JSON.stringify(c);
+  return _doSave().then(ok=>{
+    if(!ok || !Object.keys(was).length) return ok;
+    for(const [id,v] of Object.entries(was)) if(_pendingEdits[id] && JSON.stringify(_pendingEdits[id])===v) delete _pendingEdits[id];
+    _idbPutPending();
+    // 保存済みの控えを残すと、あとで −1 した値を古い値で上書きしてしまう
+    if(!Object.keys(_pendingEdits).length) try{ localStorage.removeItem('pokecards_pending_v1'); }catch(e){}
+    return ok;
+  });
 }
 function saveDb(){
   db.lastUpdated=new Date().toISOString();
-  _doSave();
-  _clearPending();
+  _saveAndClear();
   _scheduleGistSave();
 }
 // デバウンス保存: 最後の操作から400ms後に保存
@@ -1404,7 +1432,7 @@ let _saveTimer=null;
 function saveDbDebounced(){
   db.lastUpdated=new Date().toISOString();
   clearTimeout(_saveTimer);
-  _saveTimer=setTimeout(()=>{_saveTimer=null;_doSave();_clearPending();_scheduleGistSave();},400);
+  _saveTimer=setTimeout(()=>{_saveTimer=null;_saveAndClear();_scheduleGistSave();},400);
 }
 // タブを閉じる前: IndexedDB に保存し、まだ送っていない編集を localStorage にも控える
 const SK_PEND='pokecards_pending_v1';
@@ -5360,15 +5388,20 @@ function _detectRepo() {
 // delta.json に書く。1文字の修正で20MB送っていたのを数十KBに抑える。
 // 読むときは data.json に delta.json を適用して合成する。
 const DELTA_MAX_OPS=1500;   // これを超えたら data.json に畳み込む
+let _staleOps=new Set();   // 直近の読み取りで「古いので使わなかった差分」のカード
 function _applyDelta(base,delta){
+  _staleOps=new Set();
   if(!base||!delta||!delta.ops) return base;
   const map=new Map(base.cards.map(c=>[c.id,c]));
-  let upd=0,del=0;
+  let upd=0,del=0,old=0;
   for(const [id,card] of Object.entries(delta.ops)){
     if(card===null){ if(map.delete(id))del++; }
+    // 差分のほうが古い操作なら使わない。全体送信のあとに古い差分が残ると、
+    // 送ったばかりの＋1が隠れていた（2026-12-12 の9枚）
+    else if(_editTs(map.get(id))>_editTs(card)){ old++; _staleOps.add(id); }
     else { map.set(id,card); upd++; }
   }
-  console.log(`delta適用: 更新${upd}件 / 削除${del}件`);
+  console.log(`delta適用: 更新${upd}件 / 削除${del}件 / 古いので不使用${old}件`);
   return { ...base, cards:[...map.values()],
            lastUpdated: delta.updatedAt||base.lastUpdated };
 }
@@ -5405,7 +5438,9 @@ function _diffOps(base,cur){
   for(const id of b.keys()) if(!seen.has(id)) ops[id]=null;   // 削除
   return ops;
 }
+let _fetchedSha=null;   // _repoGet が実際に読んだ版。あとから聞き直すと、間に入った変更を見落とす
 async function _repoGet() {
+  _fetchedSha=null;
   const { owner, repo } = _detectRepo();
   if (!owner || !repo) return null;
   const cfg = _loadConfig();
@@ -5428,6 +5463,7 @@ async function _repoGet() {
       { cache: 'no-store' }
     );
     if (!rawR.ok) throw new Error('raw:' + rawR.status);
+    _fetchedSha=commitSha;
     console.log('_repoGet OK: commitSha=', commitSha.slice(0,7));
     const full = await rawR.json();
     let delta;
@@ -5503,8 +5539,8 @@ function _warnRemoteNewer(){
 }
 let _lastSyncErr = '';
 // delta.json だけを更新する軽量な送信（Contents APIは1MBまで）
-// 成功したら true。差分が使えない/大きすぎる場合は false を返し、呼び出し元が
-// 従来どおり data.json 全体を送る
+// 成功したら true。大きすぎるときだけ 'big' を返し、呼び出し元が data.json 全体を送る。
+// 通信の失敗やぶつかりは false（全体を送っても直らないので、あとでやり直す）
 async function _repoPutDelta(newOps){
   const cfg=_loadConfig(); const {owner,repo}=_detectRepo();
   if(!cfg.gistToken||!owner||!repo) return false;
@@ -5516,20 +5552,21 @@ async function _repoPutDelta(newOps){
     // 他の端末が同じ瞬間に delta.json を書くと、こちらが持っている sha が
     // 古くなって 409 で弾かれる。取り直して入れ直せば済む話なので、
     // すぐ16MBの全体送信に落とさず、数回だけやり直す
-    for(let attempt=0; attempt<3; attempt++){
+    for(let attempt=0; attempt<6; attempt++){
       // 既存 delta.json を取得（他端末の差分と合流させるため）
       let sha=null, cur={ops:{}};
       const g=await fetch(`${api}/contents/delta.json?_=${Date.now()}`,{headers:H,cache:'no-store'});
       if(g.ok){
         const j=await g.json(); sha=j.sha;
-        try{ cur=JSON.parse(decodeURIComponent(escape(atob(String(j.content||'').replace(/\s+/g,''))))); }catch(e){ cur={ops:{}}; }
+        // 読めないのに空とみなして書くと、まだ畳み込んでいない変更を全部消してしまう
+        try{ cur=JSON.parse(decodeURIComponent(escape(atob(String(j.content||'').replace(/\s+/g,''))))); }catch(e){ _lastSyncErr='delta読取不可'; return false; }
         if(!cur.ops) cur.ops={};
-      }
+      } else if(g.status!==404){ _lastSyncErr=`delta取得 ${g.status}`; return false; }
       const merged={...cur.ops, ...newOps};                  // 自分の変更を上乗せ
-      if(Object.keys(merged).length>DELTA_MAX_OPS) return false;  // 溜まりすぎ→畳み込みへ
+      if(Object.keys(merged).length>DELTA_MAX_OPS) return 'big';  // 溜まりすぎ→畳み込みへ
       const body=JSON.stringify({ops:merged,updatedAt:new Date().toISOString()});
       const content=btoa(unescape(encodeURIComponent(body)));
-      if(content.length>900000) return false;                // 1MB制限に近い→畳み込みへ
+      if(content.length>900000) return 'big';                // 1MB制限に近い→畳み込みへ
       const payload={message:'pokecards delta',content};
       if(sha) payload.sha=sha;
       const r=await fetch(`${api}/contents/delta.json`,{method:'PUT',headers:HJ,body:JSON.stringify(payload)});
@@ -5540,7 +5577,7 @@ async function _repoPutDelta(newOps){
       }
       _lastSyncErr=`delta ${r.status}`;
       if(r.status!==409 && r.status!==422) return false;    // ぶつかり以外はやり直さない
-      await new Promise(s=>setTimeout(s, 400*(attempt+1)));
+      await new Promise(s=>setTimeout(s, 700*(attempt+1)));
     }
     return false;
   }catch(e){ _lastSyncErr='delta例外'; return false; }
@@ -5548,37 +5585,46 @@ async function _repoPutDelta(newOps){
 // delta を data.json に畳み込んで delta.json を空にする
 async function _compactDelta(pushed,base){
   const cfg=_loadConfig(); const {owner,repo}=_detectRepo();
-  if(!cfg.gistToken||!owner||!repo) return;
+  if(!cfg.gistToken||!owner||!repo) return false;
   const H={Authorization:`token ${cfg.gistToken}`,Accept:'application/vnd.github+json'};
   const HJ={...H,'Content-Type':'application/json'};
   const api=`https://api.github.com/repos/${owner}/${repo}`;
-  try{
+  // ぶつかったら読み直してやり直す。畳み込めないまま終えると古い差分が残ってしまう
+  for(let attempt=0; attempt<6; attempt++) try{
+    if(attempt) await new Promise(s=>setTimeout(s,700*attempt));
     const g=await fetch(`${api}/contents/delta.json?_=${Date.now()}`,{headers:H,cache:'no-store'});
-    if(!g.ok) return;                     // 無ければ何もしない
+    if(g.status===404) return true;       // 無ければ何もしない
+    if(!g.ok){ _lastSyncErr=`compact取得 ${g.status}`; continue; }
     const j=await g.json();
     // 送った data.json に入っている内容だけを畳み込む。
     // 空にしてしまうと、送信の直前に他端末が書いた変更まで消える（事故の原因のひとつ）
     let keep={};
     if(pushed && Array.isArray(pushed.cards)){
       let cur={ops:{}};
-      try{ cur=JSON.parse(decodeURIComponent(escape(atob(String(j.content||'').replace(/\s+/g,''))))); }catch(e){ cur={ops:{}}; }
+      try{ cur=JSON.parse(decodeURIComponent(escape(atob(String(j.content||'').replace(/\s+/g,''))))); }catch(e){ _lastSyncErr='delta読取不可'; return false; }
       const pm=new Map(pushed.cards.map(c=>[c.id,JSON.stringify(c)]));
       // 送った内容と違っていても、前回の同期で知っていた内容（base）と同じなら、こちらが直す前の古いもの。
       // これを「他端末の新しい変更」と取り違えて残すと、送ったばかりの＋1やタイトルが巻き戻る
       // （2026-12-30 に再現。まとめて2,138件送ると50件が戻り、所持枚数も1枚減っていた）
       const bm=new Map(((base&&base.cards)||[]).map(c=>[c.id,JSON.stringify(c)]));
+      const pc=new Map(pushed.cards.map(c=>[c.id,c]));
       for(const [id,card] of Object.entries(cur.ops||{})){
         if(card===null){ if(pm.has(id)&&(!base||bm.has(id))) keep[id]=null; continue; }   // 未反映の削除は残す
+        if(_editTs(pc.get(id))>_editTs(card)) continue;   // 送った側の操作のほうが新しい＝残すと隠してしまう
         const v=JSON.stringify(card);
         if(pm.get(id)!==v&&!(base&&bm.get(id)===v)) keep[id]=card;   // 送った内容とも、知っていた内容とも違う＝新しい変更
       }
     }
     const n=Object.keys(keep).length;
     const content=btoa(unescape(encodeURIComponent(JSON.stringify({ops:keep,updatedAt:new Date().toISOString()}))));
-    await fetch(`${api}/contents/delta.json`,{method:'PUT',headers:HJ,
+    const w=await fetch(`${api}/contents/delta.json`,{method:'PUT',headers:HJ,
       body:JSON.stringify({message:'pokecards compact',content,sha:j.sha})});
+    if(!w.ok){ _lastSyncErr=`compact ${w.status}`; if(w.status===409||w.status===422) continue; return false; }
+    try{ const wj=await w.json(); _pushedSha=(wj.commit&&wj.commit.sha)||_pushedSha; }catch(e){}
     console.log(n?`delta を畳み込みました（他端末の新しい変更 ${n}件 は残した）`:'delta を data.json に畳み込みました');
-  }catch(e){}
+    return true;
+  }catch(e){ _lastSyncErr='compact例外'; }
+  return false;
 }
 // 送信の入口。まず差分で試し、無理なら全体を送る
 // snap = 送信する内容を固定したスナップショット。
@@ -5586,10 +5632,12 @@ async function _compactDelta(pushed,base){
 async function _pushChanges(snap){
   const base=_baseDb, ops=_diffOps(base,snap);   // 送信中に基準が替わっても、比べた相手で畳み込む
   if(ops && Object.keys(ops).length===0) return true;        // 変更なし
-  if(ops && await _repoPutDelta(ops)) return true;           // 差分で送れた（数十KB）
+  if(ops){
+    const r=await _repoPutDelta(ops);
+    if(r!=='big') return r;                                  // 差分で送れた（数十KB）／失敗ならあとでやり直す
+  }
   const ok=await _repoPut(snap);                             // 全体送信
-  if(ok) await _compactDelta(snap,base);                          // 送った内容の分だけ畳み込む
-  return ok;
+  return ok && await _compactDelta(snap,base);               // 送った内容の分だけ畳み込む。ここまで済んで「送信済み」
 }
 let _pushedSha = null; // 直近の送信で作られたコミットSHA（APIの反映遅延を避けるため応答から取る）
 async function _repoPut(data) {
@@ -5699,6 +5747,8 @@ function _progDone(msg){const b=document.getElementById('prog-bar');if(!b)return
 let _syncTimer = null;
 // ── 自動アップロード（編集の数秒後に自動で↑同期） ──────
 let _gistSaveTimer=null, _gistSaving=false, _gistPending=false;
+let _gistRun=0, _gistStart=0, _gistFails=0, _gistRetry=null;
+const GIST_STUCK_MS=180000;   // スマホで裏に回すと通信が返ってこないことがある。これを過ぎたら見切る
 function _scheduleGistSave() {
   const cfg=_loadConfig();
   const { owner, repo }=_detectRepo();
@@ -5708,12 +5758,16 @@ function _scheduleGistSave() {
   _gistSaveTimer=setTimeout(_autoGistUpload, 2500);
 }
 async function _autoGistUpload(){
-  if(_gistSaving){ _gistPending=true; return; } // 送信中なら終了後に再送
+  _gistSaveTimer=null;
+  if(_gistSaving && Date.now()-_gistStart<GIST_STUCK_MS){ _gistPending=true; return; } // 送信中なら終了後に再送
   const cfg=_loadConfig();
   const { owner, repo }=_detectRepo();
   if(!cfg.gistToken || !owner || !repo) return;
-  _gistSaving=true;
+  const run=++_gistRun;
+  _gistSaving=true; _gistStart=Date.now();
+  clearTimeout(_gistRetry); _gistRetry=null;
   _setSyncStatus('syncing', '自動同期中...');
+  let sent=false;
   try{
     // 自動同期は「止めない」。編集が端末内に溜まって失われる方が危険なため、
     // 差異を検知しても警告ログのみで送信は続行する（手動同期側で確認を出す）
@@ -5721,6 +5775,8 @@ async function _autoGistUpload(){
     db.lastUpdated=new Date().toISOString();
     const snap=JSON.parse(JSON.stringify(db)); // 送る内容をここで固定する
     const ok=await _pushChanges(snap);         // 差分優先で送信
+    if(run!==_gistRun) return;                 // 見切ったあとに返ってきた古い送信
+    sent=ok;
     _idbPut(db);
     // 基準は「実際に送った内容」。送信中に増えた編集は未送信のまま残り、次回送られる
     if(ok){ _lastSeenRemote=_pushedSha||null; _setBase(snap); }
@@ -5731,8 +5787,13 @@ async function _autoGistUpload(){
   }catch(e){
     _setSyncStatus('error', '自動同期失敗');
   }finally{
+   if(run===_gistRun){
     _gistSaving=false;
+    // 送れなかったら、次の操作を待たずに間隔をあけてやり直す
+    if(sent) _gistFails=0;
+    else if(!_gistPending) _gistRetry=setTimeout(_autoGistUpload, Math.min(300000, 10000*2**(_gistFails++)));
     if(_gistPending){ _gistPending=false; _scheduleGistSave(); } // 送信中に来た変更を反映
+   }
   }
 }
 
@@ -5768,10 +5829,12 @@ async function _autoGistPull(){
         const beforeN=db.cards.reduce((s,c)=>s+(c.owned||0),0);
         // マージ後に比較できるよう、先に「今の見た目」を控えておく
         const snap=new Map(db.cards.map(c=>[c.id,{o:c.owned|0,f:!!c.favorite,i:c.customImage||c.image||''}]));
-        db = _baseDb ? _merge3(_baseDb, db, repoData) : repoData;
+        db = _baseDb ? _merge3(_baseDb, db, repoData) : _mergeNoBase(db, repoData);
         const afterN=db.cards.reduce((s,c)=>s+(c.owned||0),0);
-        _lastSeenRemote=await _remoteDataSha(); _setBase(db); _idbPut(db);
+        _lastSeenRemote=_fetchedSha;
+        const left=_setBaseFromCloud(repoData); _idbPut(db);
         _applyRemoteQuietly(snap);
+        if(left) _scheduleGistSave();          // クラウドに無い変更が残っていれば送る
         const t=new Date().toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'});
         _setSyncStatus('synced', '取得 '+t);
         console.log(`🔄 自動取得マージ: 所持 ${beforeN} → ${afterN}`);
@@ -5782,7 +5845,7 @@ async function _autoGistPull(){
 }
 // タブを離れる/閉じる時は、2.5秒待たずに即座に送信を開始する
 function _flushPendingSync(){
-  if(_gistSaveTimer){ clearTimeout(_gistSaveTimer); _gistSaveTimer=null; _autoGistUpload(); }
+  if(_gistSaveTimer || (_unsentIds.size && !_gistSaving)){ clearTimeout(_gistSaveTimer); _gistSaveTimer=null; _autoGistUpload(); }
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') _flushPendingSync(); });
 window.addEventListener('pagehide',_flushPendingSync);
@@ -5796,7 +5859,13 @@ window.addEventListener('beforeunload',e=>{
   }
 });
 // タブに戻ってきた / ウィンドウにフォーカスした瞬間に取得
-document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') _autoGistPull(); });
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState!=='visible') return;
+  // 裏に回っているあいだに送信が固まっていたら、ここで送り直す
+  if(_unsentIds.size && (!_gistSaving || Date.now()-_gistStart>=GIST_STUCK_MS)) _scheduleGistSave();
+  _autoGistPull();
+});
+window.addEventListener('online', ()=>{ if(_unsentIds.size) _scheduleGistSave(); });
 window.addEventListener('focus', ()=>_autoGistPull());
 // 表示中は60秒ごとにクラウドをチェック
 setInterval(()=>{ if(document.visibilityState==='visible') _autoGistPull(); }, 60000);
@@ -6086,10 +6155,12 @@ document.getElementById('btn-pull').addEventListener('click', async () => {
   try {
     const repoData = await _repoGet();
     if (repoData && Array.isArray(repoData.cards)) {
-      db = repoData;
-      _lastSeenRemote = await _remoteDataSha();
-      _setBase(db);
+      // 送れていない＋1を捨てないよう、上書きではなく合流する
+      db = _baseDb ? _merge3(_baseDb, db, repoData) : _mergeNoBase(db, repoData);
+      _lastSeenRemote = _fetchedSha;
+      const left = _setBaseFromCloud(repoData);
       _idbPut(db);
+      if (left) _scheduleGistSave();
       renderAllKeepView();   // 取得しても見ていた位置に留まる
       const t = new Date().toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'});
       _setSyncStatus('synced', '取得済 ' + t);
@@ -6900,7 +6971,7 @@ _idbReady.then(()=>loadDbAsync()).then(async d=>{
       const cur=map.get(id);
       if(!cur || JSON.stringify(cur)!==JSON.stringify(card)){ map.set(id,card); n++; }
     }
-    if(n){ db.cards=[...map.values()]; _pendingEdits=pend; _doSave();
+    if(n){ db.cards=[...map.values()]; _pendingEdits=pend; _saveAndClear();
            console.log(`未保存だった編集 ${n}件 を復元しました`); }
   }
   // GitHubリポジトリからデータを取得して適用
@@ -6914,25 +6985,27 @@ _idbReady.then(()=>loadDbAsync()).then(async d=>{
         const localTime = db.lastUpdated ? new Date(db.lastUpdated).getTime() : 0;
         const repoTime = repoData.lastUpdated ? new Date(repoData.lastUpdated).getTime() : 0;
         console.log('SYNC比較 local:', db.lastUpdated, '/ repo:', repoData.lastUpdated, '/ repoNewer:', repoTime > localTime);
-        _lastSeenRemote = await _remoteDataSha();
+        _lastSeenRemote = _fetchedSha;
         if (db.cards.length === 0 && repoData.cards.length > 0) {
-          db = repoData; _setBase(db); _idbPut(db); renderAll();
+          db = repoData; if (_setBaseFromCloud(repoData)) _scheduleGistSave(); _idbPut(db); renderAll();
           console.log('✅ GitHubデータ採用（ローカル空）:', repoData.cards.length, '件');
         } else if (_baseDb) {
           // 時計のズレに左右されないよう、時刻比較ではなくマージで両方を残す
           const before = db.cards.reduce((s,c)=>s+(c.owned||0),0);
           db = _merge3(_baseDb, db, repoData);
           const after = db.cards.reduce((s,c)=>s+(c.owned||0),0);
-          _setBase(db); _idbPut(db); renderAll();
+          const left = _setBaseFromCloud(repoData); _idbPut(db); renderAll();
           console.log(`✅ 起動時マージ: 所持 ${before} → ${after} 件`);
           // クラウドと内容が違う＝こちらの未送信分がある場合は送っておく
-          if (JSON.stringify(db.cards) !== JSON.stringify(repoData.cards)) _scheduleGistSave();
+          if (left) _scheduleGistSave();
         } else if (repoTime > localTime) {
           // 基準が無い初回のみ、従来どおり新しい方を採用
-          db = repoData; _setBase(db); _idbPut(db); renderAll();
+          db = _mergeNoBase(db, repoData);
+          if (_setBaseFromCloud(repoData)) _scheduleGistSave();
+          _idbPut(db); renderAll();
           console.log('✅ GitHubデータ採用:', repoData.cards.length, '件');
         } else {
-          _setBase(repoData); // 次回からマージできるよう基準を作る
+          if (_setBaseFromCloud(repoData)) _scheduleGistSave(); // 次回からマージできるよう基準を作る
           console.log('⏭ ローカルを維持（基準を作成）');
         }
       } else {
