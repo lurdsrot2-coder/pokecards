@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ポケカ買い得リスト：まとめてカート
 // @namespace    https://lurdsrot2-coder.github.io/pokecards/
-// @version      3.6
+// @version      3.7
 // @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2／遊々亭）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
 // @match        https://www.hobbystation-single.jp/pk/product/detail/*
 // @match        https://pokemon-card-fullahead.com/shopdetail/*
@@ -240,6 +240,17 @@
   }else{
     st=load();
   }
+  // BIGWEB：最後の1件でカートを書き戻したときは、店の画面に読み直させるため
+  // ページを開き直している。その後に結果を出す
+  if(shop==='BW' && sessionStorage.getItem('pcBwDone')){
+    const t=sessionStorage.getItem('pcBwDone'); sessionStorage.removeItem('pcBwDone');
+    const d=document.createElement('div');
+    d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:10px 14px;'
+      +'background:#1b1f3b;color:#fff;font:bold 15px sans-serif';
+    d.textContent=t;
+    document.body.appendChild(d);
+    setTimeout(()=>d.remove(), 20000);
+  }
   // 普通に見ているときは何もしない（別の店のキューが残っていても動かさない）
   if(!st || !st.q.length || st.shop!==shop) return;
 
@@ -257,7 +268,7 @@
   stop.style.cssText='margin-left:auto;padding:4px 12px;font:bold 13px sans-serif;cursor:pointer';
   bar.append(msg, stop);
   document.body.appendChild(bar);
-  let stopped=false;
+  let stopped=false, bwFixed=false;
   stop.onclick=()=>{ stopped=true; sessionStorage.removeItem(KEY); finish(true); };
   const show=()=>{
     const no=Math.min(st.total, st.total-st.q.length+1);
@@ -279,7 +290,14 @@
       msg.append(a);
     }else{
       // BIGWEBのカートはこのタブの中にある。閉じずに、右上のカートから買う
-      msg.append('（カートはこのタブの右上。このタブを閉じないでください）');
+      msg.append((st.fixed?'店の画面が消しかけたカート '+st.fixed+'件を戻しました。':'')
+        +'（カートはこのタブの右上。このタブを閉じないでください）');
+      // 最後の1件でカートを書き戻したときは、店の画面がまだ古いカートを持っている。
+      // そのまま触ると、また消える。開き直して読み直させる
+      if(bwFixed && !byUser){
+        sessionStorage.setItem('pcBwDone', msg.textContent);
+        setTimeout(()=>location.reload(), 300);
+      }
     }
     if(st.ng.length){
       const d=document.createElement('div');
@@ -306,7 +324,7 @@
   }
   // 動き出したことを先に知らせる。これが届かないと、買い得リスト側は
   // 「スクリプトが入っていない／古い」と判断して確認待ちを戻す
-  tell({hello:1, ver:'3.6'});
+  tell({hello:1, ver:'3.7'});
   // 店で「在庫なし」と確認できたもの。買い得リスト側で「売切」にしてもらう。
   // 価格違い・店違い・押せなかった、は売り切れとは限らないので含めない
   const isSoldOut=res=>typeof res==='string' && /^(状態.の)?在庫なし$/.test(res);
@@ -495,10 +513,15 @@
     const c=await waitFor(()=>{ const x=document.querySelector('.one-image-item-container');
       return x && x.querySelector('button.cart-button') && x; }, 15000);
     if(!c) return '画面が出ず／在庫なし';
-    await sleep(600);
+    // BIGWEBは開いた直後に、タブに保存したカート（sessionStorage の cartItems）を
+    // 少し遅れて読み込む。読み込む前に「カートに追加」を押すと、
+    // 「今の1枚だけのカート」で保存し直して、それまでの分が消える（12/31 実際に消えた）。
+    // 読み込みを待ってから押し、押したあとで消えた分があれば書き戻す
+    const snap=()=>{ try{ return JSON.parse(sessionStorage.getItem('cartItems')||'[]').filter(Boolean); }catch(_){ return []; } };
+    await sleep(1500);
+    const prev=snap();
     // カートの中のこの商品の枚数（cartItems の quantity）
-    const inCart=()=>{ try{ return JSON.parse(sessionStorage.getItem('cartItems')||'[]')
-      .filter(x=>String(x.id)===id).reduce((s,x)=>s+(+x.quantity||0),0); }catch(_){ return 0; } };
+    const inCart=()=>snap().filter(x=>String(x.id)===id).reduce((s,x)=>s+(+x.quantity||0),0);
     // リストで×Nにしたぶん入れる。すでに入っている分は足さない（やり直しで増えないように）
     const n=Math.max(1,+cur.n||1), have=inCart();
     if(have>=n) return true;
@@ -524,6 +547,21 @@
     put.click();
     // 反映が遅いことがあるので、カートに載るのを最大6秒待つ
     if(!await waitFor(()=>inCart()>=fin, 6000)) return 'カートに入らず';
+    await sleep(300);
+    // ほかの商品が消えたり減ったりしていたら、押す前の状態に書き戻す。
+    // 次の商品へはページごと開き直すので、店の画面もこの保存を読み直す
+    const now=snap(), lost=[];
+    for(const p of prev){
+      if(String(p.id)===id) continue;
+      const x=now.find(y=>String(y.id)===String(p.id));
+      if(!x) { now.push(p); lost.push(p); }
+      else if((+x.quantity||0)<(+p.quantity||0)){ x.quantity=p.quantity; x.temp_quantity=p.quantity; lost.push(p); }
+    }
+    if(lost.length){
+      sessionStorage.setItem('cartItems', JSON.stringify(now));
+      st.fixed=(st.fixed||0)+lost.length;
+      bwFixed=true;
+    }
     return fin>=n ? true : '在庫が足りず'+fin+'枚だけ入れた';
   }
   // 押すとカート画面に移動する店。移動できたら、次の画面でこの続きをやる
