@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ポケカ買い得リスト：まとめてカート
 // @namespace    https://lurdsrot2-coder.github.io/pokecards/
-// @version      3.7
-// @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2／遊々亭）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
+// @version      3.8
+// @description  買い得リストの「まとめてカートへ」から開いたときだけ、店ごとの商品を1件ずつ自動でカートに入れる（ホビステ／フルアヘッド／カードラボ／トレトク／BIGWEB／福福トレカ／マイカ／トレコロ／オルタ／カードラッシュ／キャンプ／晴れる屋2／遊々亭／まんぞく屋）。メルカリは「メルカリで探す」「メルカリ検索リスト」「♡ メルカリのいいね」から開いた画面を読んで買い得リストに返すだけ
 // @match        https://www.hobbystation-single.jp/pk/product/detail/*
 // @match        https://pokemon-card-fullahead.com/shopdetail/*
 // @match        https://pokemon-card-fullahead.com/shop/basket.html*
@@ -19,6 +19,7 @@
 // @match        https://torecacamp-pokemon.com/products/*
 // @match        https://www.hareruya2.com/products/*
 // @match        https://yuyu-tei.jp/sell/poc/card/*
+// @match        https://shopmanzokuya.com/products/detail/*
 // @match        https://jp.mercari.com/search*
 // @match        https://jp.mercari.com/mypage/favorites*
 // @run-at       document-idle
@@ -201,7 +202,7 @@
     'www.c-labo-online.jp':'CL','www.toretoku.jp':'TT','www.bigweb.co.jp':'BW',
     'www.cardrush-pokemon.jp':'CR',
     'pokemon.fukufukutoreka.com':'FF','myca.dmm.com':'MY','www.torecolo.jp':'TR','olta-tcg.com':'OL',
-    'torecacamp-pokemon.com':'TC','www.hareruya2.com':'H2','yuyu-tei.jp':'YY'};
+    'torecacamp-pokemon.com':'TC','www.hareruya2.com':'H2','yuyu-tei.jp':'YY','shopmanzokuya.com':'MZ'};
   const shop=SHOPS[location.hostname];
   if(!shop) return;
   // 同じスクリプトが2つ入っていると、1枚を2回入れてしまう。先に動いた方だけ動く
@@ -282,7 +283,7 @@
     msg.innerHTML='';
     msg.append((byUser?'止めました。':'終わりました。')
       +'入れた '+st.ok+'件 ／ 飛ばした '+st.ng.length+'件 ');
-    const cartUrl={HB:'/cart',FA:'/shop/basket.html',CL:'/cart',TT:'/cart',FF:'/cart',MY:'/cart',TR:'/shop/cart/cart.aspx',OL:'/cart',CR:'/cart',TC:'/cart',H2:'/cart',YY:'/cart/sell'}[shop];
+    const cartUrl={HB:'/cart',FA:'/shop/basket.html',CL:'/cart',TT:'/cart',FF:'/cart',MY:'/cart',TR:'/shop/cart/cart.aspx',OL:'/cart',CR:'/cart',TC:'/cart',H2:'/cart',YY:'/cart/sell',MZ:'/cart'}[shop];
     if(cartUrl){
       const a=document.createElement('a');
       a.href=cartUrl; a.textContent='カートを見る';
@@ -324,7 +325,7 @@
   }
   // 動き出したことを先に知らせる。これが届かないと、買い得リスト側は
   // 「スクリプトが入っていない／古い」と判断して確認待ちを戻す
-  tell({hello:1, ver:'3.7'});
+  tell({hello:1, ver:'3.8'});
   // 店で「在庫なし」と確認できたもの。買い得リスト側で「売切」にしてもらう。
   // 価格違い・店違い・押せなかった、は売り切れとは限らないので含めない
   const isSoldOut=res=>typeof res==='string' && /^(状態.の)?在庫なし$/.test(res);
@@ -564,6 +565,49 @@
     }
     return fin>=n ? true : '在庫が足りず'+fin+'枚だけ入れた';
   }
+  // まんぞく屋（EC-CUBE）。「カートに入れる」は商品ページのフォームを店の中から送っているだけなので、
+  // 同じフォームをこのページから送る。在庫を超える数を送ると、在庫ぶんだけ入って「在庫不足」が返る。
+  // 入ったかどうかは、カート画面の枚数（「￥20 × 2」）で確かめる。すでに入っている分は足さない
+  async function mz(){
+    const f=document.getElementById('form1');
+    const b=f && f.querySelector('button.add-cart');
+    const pc=f && (f.querySelector('[name=ProductClass]')||{}).value;
+    if(!f || !b || b.disabled || !pc) return '在庫なし';
+    const stock=((document.querySelector('.productStock')||{}).innerText||'');
+    if(/×|なし|品切/.test(stock)) return '在庫なし';
+    const lim=+((stock.match(/(\d+)\s*点/)||[])[1]||0);       // 「◯」は数が出ない（たくさんある）
+    const n=Math.max(1,+cur.n||1);
+    const count=async()=>{
+      try{
+        const h=await fetch('/cart',{credentials:'same-origin'}).then(r=>r.text());
+        const d=new DOMParser().parseFromString(h,'text/html');
+        let s=0;
+        for(const a of d.querySelectorAll('a[href*="/cart/remove/"]')){
+          if(!/\/cart\/remove\/(\d+)$/.test(a.getAttribute('href')) || RegExp.$1!==String(pc)) continue;
+          let r=a; while(r && !/×\s*\d/.test(r.textContent)) r=r.parentElement;
+          s+=+(((r||{}).textContent||'').match(/×\s*(\d+)/)||[])[1]||0;
+        }
+        return s;
+      }catch(_){ return -1; }
+    };
+    const have=await count();
+    if(have<0) return 'カートを確認できず';
+    if(have>=n) return true;
+    const want=lim ? Math.min(n, lim) : n;
+    if(want<=have) return '在庫が足りず'+have+'枚だけ入れた';
+    const fd=new FormData(f); fd.set('quantity', String(want-have));
+    let j={};
+    try{
+      const r=await fetch(f.action,{method:'POST',credentials:'same-origin',body:fd,
+        headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}});
+      try{ j=await r.json(); }catch(_){}
+    }catch(e){ return 'カートに入らず（通信エラー）'; }
+    const after=await count();
+    if(after>=n) return true;
+    if(after>have) return '在庫が足りず'+after+'枚だけ入れた';
+    const why=String((j.messages||[])[0]||'').slice(0,40);
+    return /在庫/.test(why) && !have ? '在庫なし' : 'カートに入らず'+(why?'（'+why+'）':'');
+  }
   // 押すとカート画面に移動する店。移動できたら、次の画面でこの続きをやる
   async function nav(){
     const b = shop==='FA' ? document.querySelector('a.add_cart')
@@ -608,7 +652,7 @@
   }
   // 商品ページ
   if(NAV) st.wait=0;
-  const run={HB:hb,FA:nav,CL:nav,CR:nav,TT:tt,BW:bw,FF:ff,MY:my,TR:tr,OL:ol,TC:tc,H2:tc,YY:yy}[shop];
+  const run={HB:hb,FA:nav,CL:nav,CR:nav,TT:tt,BW:bw,FF:ff,MY:my,TR:tr,OL:ol,TC:tc,H2:tc,YY:yy,MZ:mz}[shop];
   (async()=>{
     let res;
     try{ res=await run(); }catch(e){ res='エラー '+(e&&e.message||e); }
