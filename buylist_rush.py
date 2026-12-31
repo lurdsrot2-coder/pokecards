@@ -2219,7 +2219,15 @@ def match(items, cards):
                        or (c.get('setId') or '').lower().startswith(mo + '-')]
                 if nar:
                     cand = nar
-            cand = [c for c in cand if _same(c)]
+            same = [c for c in cand if _same(c)]
+            # 店が名前の後ろを省いていることがある（「パルキア」→ DBは「パルキアLV.X」、
+            # 「メタグロス」→「メタグロスδ-デルタ種」）。弾の記号と番号で1枚に決まっていて、
+            # その名前が店の名前で始まるときだけ同じカードとみなす
+            if (not same and mo and mo != 'その他' and len(cand) == 1 and len(base) >= 2
+                    and (cand[0].get('setId') or '').lower().split('-')[0] == mo.split('-')[0]
+                    and norm((cand[0].get('name') or '').split(':')[0]).startswith(base)):
+                same = cand
+            cand = same
             # 商品名には弾が無く、どのカテゴリに置かれていたかで弾が分かる店
             # （トレカ侍・まんぞく屋）。DBの弾名にカテゴリ名が入っているものに絞る。
             # 1枚も合わなければ、同じ番号・名前の別の弾に化けるおそれがあるので捨てる
@@ -2977,6 +2985,7 @@ MZ_ID = re.compile(r'/products/detail/(\d+)')
 MZ_TITLE = re.compile(r'class="ec-shelfGrid__item-text mzk" title="([^"]*)"')
 MZ_PRICE = re.compile(r'price02-default">\s*￥([\d,]+)')
 MZ_STOCK = re.compile(r'rd-pstock">([^<]*)')
+MZ_KIZU = re.compile(r'rd-kizu"[^>]*>\s*状態\s*([A-D][+\-]?)')   # 画像の左上の「状態A-」「状態C」
 MZ_PARSE = re.compile(r'^\s*[\[【]([^\]】]*)[\]】]\s*〈([^〉]*)〉\s*《([^》]*)》\s*$')
 MZ_SKIP = ('PSA', 'BGS', 'ARS', '未開封', 'BOX', 'パック', 'サプライ', 'スリーブ', 'オリパ',
            '福袋', '予約', '海外', '英語', '中国語', '韓国語')
@@ -3002,7 +3011,11 @@ def mz_parse(seg, cat):
         return None
     sn = re.search(r'(\d+)', st)
     pid = mi.group(1)
-    return {'shop': 'MZ', 'pid': 'mz' + pid, 'cond': 'A',
+    # 傷ありは同じ商品名のまま別の商品になっていて、画像に「状態B」などの札が付いている。
+    # 札が無いものが美品（状態A）
+    mk = MZ_KIZU.search(seg)
+    cnd = mk.group(1) if mk else 'A'
+    return {'shop': 'MZ', 'pid': 'mz' + pid, 'cond': cnd[0], 'cnd': cnd,
             'url': MZ_PROD + pid,
             'name': name, 'rarity': '' if rar == '-' else rar,
             'num': mm.group(2).upper(), 'setcode': (mm.group(1) or '').strip(),
@@ -3041,7 +3054,9 @@ def mz_scrape():
         log('  まんぞく屋に繋がりません')
         return []
     items, miss = {}, 0
-    for cid, cat in cats:
+    # 弾の棚に入っていない商品がある（M2A のキチキギスexなど、少し前の弾）。
+    # 最後に「ポケカ」全体の棚も読む。弾の棚で見つけたものは、そちらの弾名を残す
+    for cid, cat in cats + [(MZ_ROOT, '')]:
         for page in range(1, 40):
             h = fetch('%s/products/list?category_id=%s&disp_number=100&pageno=%d'
                       % (MZ, cid, page), ua=UA_TOOL)
