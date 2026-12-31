@@ -2081,11 +2081,9 @@ function _bannerLatest(id){
     try{
       for(let i=0;i<4;i++){
         if(i) await new Promise(r=>setTimeout(r,1500*i));
-        try{
-          const r=await fetch('https://www.hareruya2.com/products/'+id.slice(10)+'.json',{cache:'no-store'});
-          if(r.ok) return _normImg((((await r.json()).product.images||[])[0]||{}).src||'');
-          if(r.status===404) return '';
-        }catch(e){}
+        const {p,why}=await _h2Product(getCard(id)||{id});
+        if(p) return _normImg(((p.images||[])[0]||{}).src||'');
+        if(why==='gone') return '';
       }
       _banSrc.delete(id);                    // 弾かれ続けたときは覚えず、次に開いたときにまた試す
       return '';
@@ -6344,6 +6342,80 @@ function _normImg(src){if(!src)return '';if(src.startsWith('//'))src='https:'+sr
 // 失敗した理由を残す。晴れる屋2は混んでいると弾いてくるので、
 // 「押しても何も起きない」と区別がつかないと原因が分からない
 let _lastFetchWhy='';
+// ── 晴れる屋2の商品を引く窓口（時価も画像も必ずここを通す） ──────────
+// 晴れる屋2は商品URLの名前を付け替えることがある（例 9017415172416 → ex01059）。商品番号は変わらない。
+// 番号のURLが404でも「無くなった」とは限らないので、弾の一覧（番号・画像・値段が全部載っている）から探し直す。
+// 2026-12-31 に全商品の約半分が付け替わっていて、時価も画像も取れなくなっていた。
+// docs/h2-sets.json … 収録タイトル(n)／セット記号(s) → 弾の一覧の番号
+let _h2MapP=null;
+function _h2Map(){
+  return _h2MapP||(_h2MapP=fetch('docs/h2-sets.json').then(r=>r.ok?r.json():null).catch(()=>null)
+    .then(j=>{ if(!j)_h2MapP=null; return j; }));
+}
+const _h2Lists=new Map();
+function _h2List(h){                       // 弾の一覧1つ → Map(商品番号→商品)。読めなければ null
+  const c=_h2Lists.get(h);
+  if(c&&Date.now()-c.t<30*60000)return c.p;
+  const p=(async()=>{
+    const m=new Map();
+    for(let page=1;page<=8;page++){
+      const r=await fetch(`https://www.hareruya2.com/collections/${h}/products.json?limit=250&page=${page}`,{cache:'no-store'});
+      if(!r.ok)throw new Error(r.status);
+      const ps=(await r.json()).products||[];
+      for(const q of ps)m.set(String(q.id),{id:q.id,handle:q.handle,title:q.title,
+        images:(q.images||[]).slice(0,1).map(i=>({src:i.src})),variants:(q.variants||[]).slice(0,1).map(v=>({price:v.price}))});
+      if(ps.length<250)break;
+    }
+    return m;
+  })().catch(()=>{_h2Lists.delete(h);return null;});
+  _h2Lists.set(h,{t:Date.now(),p});
+  return p;
+}
+const _h2Key=(name,num,set)=>`${name||''}|${num||''}|${set||''}`.normalize('NFKC').replace(/\s/g,'').toLowerCase();
+// 別の商品番号で出し直されたカードを探す（2,233種あった）。カード名・番号・セット記号が全部同じで、
+// まだこのアプリに無い商品がちょうど1つのときだけ同じカードとみなす
+function _h2Relisted(m,c){
+  if(!c.name||!c.setId)return null;
+  if(!m.byKey){
+    m.byKey=new Map();
+    const known=new Set(db.cards.map(x=>x.id));
+    for(const [id,p] of m){
+      if(known.has('hareruya2-'+id))continue;
+      const t=_parseHareruya2Title(p.title), k=_h2Key(t.name,t.cardNumber,t.setId);
+      m.byKey.set(k,m.byKey.has(k)?null:p);
+    }
+  }
+  return m.byKey.get(_h2Key(c.name,c.cardNumber,c.setId))||null;
+}
+async function _h2FromList(c){             // {p, unsure:一覧を読めなかった＝無いとは言い切れない}
+  const j=await _h2Map(); if(!j)return{p:null,unsure:true};
+  const hs=new Set([...(j.n[c.setName]||[]),...(j.s[(c.setId||'').toLowerCase()]||[])]);
+  let unsure=false; const read=[];
+  for(const h of hs){
+    const m=await _h2List(h); if(!m){unsure=true;continue;}
+    const p=m.get(c.id.slice(10)); if(p)return{p,unsure:false};
+    read.push(m);
+  }
+  if(!unsure)for(const m of read){const p=_h2Relisted(m,c); if(p)return{p,unsure:false};}
+  return{p:null,unsure};
+}
+// opt.list … まとめて取るとき。先に弾の一覧を使う（1回で最大250枚ぶん取れるので速く、弾かれにくい）
+async function _h2Product(c,opt){
+  let l=null, why='';
+  if(opt&&opt.list){ l=await _h2FromList(c); if(l.p)return{p:l.p,why:''}; }
+  const own=c.priceHandle&&!/^\d+$/.test(c.priceHandle)?c.priceHandle:c.id.slice(10);
+  try{
+    const r=await fetch(`https://www.hareruya2.com/products/${encodeURIComponent(own)}.json`,{cache:'no-store'});
+    if(r.ok){ const p=((await r.json())||{}).product; if(p)return{p,why:''}; why='empty'; }
+    else why = r.status===404 ? 'gone' : (r.status===429||r.status===403||r.status===503) ? 'busy' : 'http'+r.status;
+  }catch(e){ why='net'; }
+  if(why==='gone'||why==='net'){
+    if(!l)l=await _h2FromList(c);
+    if(l.p)return{p:l.p,why:''};
+    if(why==='gone'&&l.unsure)why='busy';
+  }
+  return{p:null,why};
+}
 async function _fetchHandleProduct(handle){
   _lastFetchWhy='';
   try{
@@ -6361,9 +6433,14 @@ async function _fetchHandleProduct(handle){
     return {price:isNaN(n)?null:Math.round(n), image:img};
   }catch(e){ _lastFetchWhy='net'; return null; }
 }
-async function refreshCardPrice(c){
+async function refreshCardPrice(c,opt){
   if(!c.priceHandle)return false;
-  const info=await _fetchHandleProduct(c.priceHandle);
+  let info=null;
+  if(c.id.startsWith('hareruya2-')){
+    const {p,why}=await _h2Product(c,opt); _lastFetchWhy=why;
+    if(p){const n=parseFloat(((p.variants||[])[0]||{}).price);
+      info={price:isNaN(n)?null:Math.round(n), image:_normImg(((p.images||[])[0]||{}).src||'')};}
+  } else info=await _fetchHandleProduct(c.priceHandle);
   if(!info)return false;
   let changed=false;
   if(info.price!=null){
@@ -6385,6 +6462,9 @@ async function refreshOne(id){
   const ok=await refreshCardPrice(c);
   if(ok){
     upsertCard(c);renderAssetSection(id);renderStats();renderCards();
+    // 開いている編集画面の絵も、切れていたら新しい画像に替える
+    const im=document.getElementById('edt-img'), src=c.customImage||c.image||'';
+    if(im&&src&&im.style.display==='none'){im.onload=()=>{im.style.display='block';document.getElementById('edt-img-placeholder').style.display='none';};im.dataset.full=src;im.src=_thumb(src,400);}
     _setSyncStatus('synced','取得 '+c.priceUpdatedAt);
     return;
   }
@@ -6394,7 +6474,7 @@ async function refreshOne(id){
     busy:'晴れる屋2に断られました（混んでいるときに出ます）。\n'
         +'少し時間を空けてから押してください。\n'
         +'「🔄 時価更新」でまとめて取っている最中は特に起きやすいです。',
-    gone:'このカードは晴れる屋2から無くなっています（在庫切れ・廃番）。\n'
+    gone:'このカードは晴れる屋2に見当たりません（弾の一覧にもありませんでした）。\n'
         +'時価は前のままにしてあります。',
     net:'晴れる屋2につながりませんでした。通信を確かめてください。',
     empty:'晴れる屋2が中身を返しませんでした。'
@@ -6426,7 +6506,7 @@ async function dailyAutoRefresh(){
     if(!tracked.length){localStorage.setItem('pc_autoReprice',String(Date.now()));return;}
     let done=0,changed=0;
     _setSyncStatus('syncing',`時価更新中 0/${tracked.length}`);
-    await _runPool(tracked,async c=>{const ok=await refreshCardPrice(c);if(ok)changed++;done++;
+    await _runPool(tracked,async c=>{const ok=await refreshCardPrice(c,{list:true});if(ok)changed++;done++;
       // 途中経過は端末内にだけ保存する。ここで saveDbDebounced() を呼ぶと、
       // 変更が1,500件を超えた時点で16MBの全体送信が何度も走り、
       // その間に押した＋1が送信エラーになっていた
@@ -6545,29 +6625,20 @@ function _imgFail(el){
 // 戻り値: {p:商品 or null, retry:true なら「今は取れなかっただけ」＝あとでもう一度試してよい}
 // 注: 廃番(404)もアクセス制限も、ブラウザにはCORSエラーとして返る（見分けがつかない）。
 //     なので「粘らずに1回だけ試し、失敗はあとで拾い直す」方針にしている。
-async function _hare2Product(numId){
-  try{
-    const r=await fetch(`https://www.hareruya2.com/products/${numId}.json`,{cache:'no-store'});
-    if(r.status===404)return{p:null,retry:false};                    // 廃番/在庫消滅
-    if(r.ok)return{p:((await r.json())||{}).product||null,retry:false};
-    return{p:null,retry:(r.status===503||r.status===429)};
-  }catch(e){return{p:null,retry:true};}
+async function _hare2Product(c){
+  const {p,why}=await _h2Product(c);
+  return{p,retry:!p&&why!=='gone'&&why!=='empty'};
 }
 // 弾の一覧から「カードid → 今の画像URL」を作る。一覧が無い弾は null
 function _hare2SetImgs(setId){
   const h=(setId||'').toLowerCase();
-  if(!/^[a-z0-9_-]+$/.test(h))return Promise.resolve(null);
   if(!_fixSets.has(h))_fixSets.set(h,(async()=>{
-    const m=new Map();
-    try{
-      for(let page=1;page<=3;page++){
-        const r=await fetch(`https://www.hareruya2.com/collections/${h}/products.json?limit=250&page=${page}`,{cache:'no-store'});
-        if(!r.ok)break;
-        const ps=(await r.json()).products||[];
-        for(const p of ps){const im=_normImg(((p.images||[])[0]||{}).src||''); if(im)m.set('hareruya2-'+p.id,im);}
-        if(ps.length<250)break;
-      }
-    }catch(e){}
+    const m=new Map(), j=await _h2Map();
+    for(const l of ((j&&j.s[h])||[])){
+      const ps=await _h2List(l); if(!ps)continue;
+      for(const [id,p] of ps){const im=_normImg(((p.images||[])[0]||{}).src||''); if(im)m.set('hareruya2-'+id,im);}
+    }
+    if(!m.size)_fixSets.delete(h);        // 読めなかっただけかもしれないので覚えない
     return m.size?m:null;
   })());
   return _fixSets.get(h);
@@ -6612,7 +6683,7 @@ async function _drainFixQ(){
     let id;
     while(!paused&&(id=_fixNext())){
       const c=getCard(id); if(!c)continue;
-      const {p,retry}=await _hare2Product(id.slice(10));
+      const {p,retry}=await _hare2Product(c);
       const im=p?_normImg((p.images&&p.images[0]&&p.images[0].src)||''):'';
       if(im){put(c,im);continue;}
       if(!retry){_fixFails=0;_fixDead[id]=Date.now();deadNew=true;continue;}   // 廃番(404)
@@ -6653,7 +6724,7 @@ function _repriceOrder(list){
 //  ① 点検 … 画像URLにHEADを投げるだけ。中身は落とさないのでCDNだけで完結し、数分で終わる
 //  ② 取り直し … 404だったものだけ、晴れる屋2の商品JSONから新しいURLをもらう（同時3件）
 // 商品ごと無くなっている（廃番）ものは取りようがないので、覚えておいて1週間は飛ばす
-const DEADIMG_KEY='pokecards_dead_img', DEADIMG_DAYS=7;
+const DEADIMG_KEY='pokecards_dead_img2', DEADIMG_DAYS=7;
 function _deadImgLoad(){try{return JSON.parse(localStorage.getItem(DEADIMG_KEY)||'{}')||{};}catch(e){return {};}}
 function _deadImgSave(m){try{localStorage.setItem(DEADIMG_KEY,JSON.stringify(m));}catch(e){}}
 async function fixAllImages(){
@@ -6726,11 +6797,7 @@ async function fixAllImages(){
     // 連続で失敗するのは晴れる屋2(Cloudflare)に弾かれているとき。粘らず全体を休ませる
     if(miss>=8){miss=0;_progSet(k,broken.length,'混雑のため小休止');await new Promise(s=>setTimeout(s,20000));}
     let p=null,is404=false;
-    try{
-      const r=await fetch('https://www.hareruya2.com/products/'+c.id.slice(10)+'.json',{cache:'no-store'});
-      if(r.status===404)is404=true;
-      else if(r.ok)p=((await r.json())||{}).product||null;
-    }catch(e){}
+    const g=await _h2Product(c,{list:true}); p=g.p; is404=g.why==='gone';
     if(is404){gone++;miss=0;dead[c.id]=Date.now();return;}
     if(!p){failed++;miss++;return;}            // 一時的な失敗。次に実行したときに拾い直す
     miss=0;
@@ -6796,15 +6863,10 @@ async function refreshAllOwned(){
   _setSyncStatus('syncing',`時価更新 0/${dead.length}`);
   const repairOne=async c=>{
     if(_repairAbort)return;
-    const id=c.id.slice(10);
     let p=null, isGone=false;
     // 失敗が続くのは晴れる屋2(Cloudflare)に弾かれているとき。その場で粘らず、全体を少し休ませる
     if(miss>=8){miss=0;_progSet(done,dead.length,'混雑のため小休止');await new Promise(s=>setTimeout(s,20000));}
-    try{
-      const r=await fetch(`https://www.hareruya2.com/products/${id}.json`,{cache:'no-store'});
-      if(r.status===404)isGone=true;                       // 廃番/在庫消滅
-      else if(r.ok)p=((await r.json())||{}).product||null;
-    }catch(e){}
+    const g=await _h2Product(c,{list:true}); p=g.p; isGone=g.why==='gone';
     if(isGone){gone++;miss=0;return;}
     if(!p){failed.push(c);miss++;return;}                  // 一時的失敗→後で再挑戦
     miss=0;

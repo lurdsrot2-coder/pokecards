@@ -540,6 +540,40 @@ function useShopImg(el){
   el.dataset.shop='1'; el.dataset.try=0; el.dataset.src=s; el.src=s;
   return true;
 }
+// 晴れる屋2は商品URLの名前を付け替えることがある（商品番号は同じ）。番号のURLが404でも
+// 無くなったとは限らないので、弾の一覧から今の商品を探す。見つからなければ null（アプリの _h2Product と同じ考え方）
+let _h2Map=null; const _h2L={};
+function h2List(h){
+  return _h2L[h]||(_h2L[h]=(async()=>{
+    const out=[];
+    for(let page=1;page<=8;page++){
+      const r=await fetch('https://www.hareruya2.com/collections/'+h+'/products.json?limit=250&page='+page,{cache:'no-store'});
+      if(!r.ok) throw new Error(r.status);
+      const ps=(await r.json()).products||[];
+      for(const q of ps) out.push({id:String(q.id),handle:q.handle,title:q.title,img:String(((q.images||[])[0]||{}).src||'')});
+      if(ps.length<250) break;
+    }
+    return out;
+  })().catch(()=>{ delete _h2L[h]; return null; }));
+}
+async function h2Find(id,set,code){
+  if(!_h2Map) _h2Map=await fetch('h2-sets.json').then(r=>r.ok?r.json():null).catch(()=>null);
+  if(!_h2Map) return null;
+  for(const h of new Set([...(_h2Map.n[set]||[]),...(_h2Map.s[String(code||'').toLowerCase()]||[])])){
+    const p=((await h2List(h))||[]).find(q=>q.id===id); if(p) return p;
+  }
+  return null;
+}
+// 「晴れる屋2」を押したとき。先に空のタブを開いておき（あとから開くと止められる）、今のURLが分かったら移す
+document.addEventListener('click',async e=>{
+  const a=e.target.closest&&e.target.closest('a.h[data-hr]');
+  if(!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  const w=window.open('about:blank','_blank'); if(!w){ location.href=a.href; return; }
+  try{ w.opener=null; }catch(_){}
+  const p=await Promise.race([h2Find(a.dataset.hr,a.dataset.set,a.dataset.code),new Promise(s=>setTimeout(s,6000))]).catch(()=>null);
+  w.location.replace(p?'https://www.hareruya2.com/products/'+encodeURIComponent(p.handle):a.href);
+});
 const _fxQ=[], _fxTried=new Set();
 let _fxRun=false, _fxFails=0, _fxPause=0;
 function imgFixQueue(el){
@@ -561,6 +595,10 @@ async function imgFixDrain(){
         im=String(((p.images||[])[0]||{}).src||'');
         if(im.startsWith('//')) im='https:'+im;
       }else retry=(r.status===429||r.status===503||r.status===403);
+      if(r.status===404){
+        const c=rows.find(x=>x.hr===id.slice(10)), p=c&&await h2Find(c.hr,c.set,c.code);
+        if(p) im=p.img.startsWith('//')?'https:'+p.img:p.img;
+      }
     }catch(_){ retry=true; }
     if(im && im!==el.dataset.src){
       imgFix[id]=im;
@@ -1306,7 +1344,7 @@ function tile(r){
     +'<div class="lk"><a class="'+lkCls+'" href="'+esc(cru)+'"'
       +(TAB[r.shop]?' target="'+TAB[r.shop]+'"':' target="_blank" rel="noopener"')
       +'>'+shopName+'</a>'
-    +(r.hr?'<a class="h" href="https://www.hareruya2.com/products/'+esc(r.hr)+'" target="_blank" rel="noopener">晴れる屋2</a>':'')
+    +(r.hr?'<a class="h" data-hr="'+esc(r.hr)+'" data-set="'+esc(r.set||'')+'" data-code="'+esc(r.code||'')+'" href="https://www.hareruya2.com/products/'+esc(r.hr)+'" target="_blank" rel="noopener">晴れる屋2</a>':'')
     +'</div></div></div>';
 }
 function draw(){           // 一度に全部作ると重いので、スクロールに合わせて足していく
