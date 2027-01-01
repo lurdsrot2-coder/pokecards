@@ -5386,6 +5386,11 @@ function _detectRepo() {
 // delta.json に書く。1文字の修正で20MB送っていたのを数十KBに抑える。
 // 読むときは data.json に delta.json を適用して合成する。
 const DELTA_MAX_OPS=1500;   // これを超えたら data.json に畳み込む
+// 記録の作成者欄。指定しないと本人のメールアドレスが公開の履歴に載ることがある
+function _gitWho(){
+  const {owner}=_detectRepo(), w={name:owner, email:owner+'@users.noreply.github.com'};
+  return {author:w, committer:w};
+}
 let _staleOps=new Set();   // 直近の読み取りで「古いので使わなかった差分」のカード
 function _applyDelta(base,delta){
   _staleOps=new Set();
@@ -5565,7 +5570,7 @@ async function _repoPutDelta(newOps){
       const body=JSON.stringify({ops:merged,updatedAt:new Date().toISOString()});
       const content=btoa(unescape(encodeURIComponent(body)));
       if(content.length>900000) return 'big';                // 1MB制限に近い→畳み込みへ
-      const payload={message:'pokecards delta',content};
+      const payload={message:'pokecards delta',content,..._gitWho()};
       if(sha) payload.sha=sha;
       const r=await fetch(`${api}/contents/delta.json`,{method:'PUT',headers:HJ,body:JSON.stringify(payload)});
       if(r.ok){
@@ -5616,7 +5621,7 @@ async function _compactDelta(pushed,base){
     const n=Object.keys(keep).length;
     const content=btoa(unescape(encodeURIComponent(JSON.stringify({ops:keep,updatedAt:new Date().toISOString()}))));
     const w=await fetch(`${api}/contents/delta.json`,{method:'PUT',headers:HJ,
-      body:JSON.stringify({message:'pokecards compact',content,sha:j.sha})});
+      body:JSON.stringify({message:'pokecards compact',content,sha:j.sha,..._gitWho()})});
     if(!w.ok){ _lastSyncErr=`compact ${w.status}`; if(w.status===409||w.status===422) continue; return false; }
     try{ const wj=await w.json(); _pushedSha=(wj.commit&&wj.commit.sha)||_pushedSha; }catch(e){}
     console.log(n?`delta を畳み込みました（他端末の新しい変更 ${n}件 は残した）`:'delta を data.json に畳み込みました');
@@ -5660,7 +5665,7 @@ async function _repoPut(data) {
       let sha = null;
       const getR = await fetch(`${api}/contents/data.json`, { headers: H, cache:'no-store' });
       if (getR.ok) sha = (await getR.json()).sha;
-      const body = { message: 'pokecards sync', content };
+      const body = { message: 'pokecards sync', content, ..._gitWho() };
       if (sha) body.sha = sha;
       const putR = await fetch(`${api}/contents/data.json`, { method:'PUT', headers:HJ, body:JSON.stringify(body) });
       if (putR.ok) { try{ const pj=await putR.json(); _pushedSha=(pj.commit&&pj.commit.sha)||null; }catch(e){ _pushedSha=null; } return true; }
@@ -5685,7 +5690,7 @@ async function _repoPut(data) {
       if (!baseTreeSha) { _lastSyncErr='tree sha無し'; return false; }
       const tree = await (await step('tree', `${api}/git/trees`, { method:'POST', headers:HJ, body:JSON.stringify({ base_tree:baseTreeSha, tree:[{ path:'data.json', mode:'100644', type:'blob', sha:blob.sha }] }) })).json();
       if (!tree.sha) { _lastSyncErr='tree作成失敗'; return false; }
-      const commit = await (await step('commit', `${api}/git/commits`, { method:'POST', headers:HJ, body:JSON.stringify({ message:'pokecards sync', tree:tree.sha, parents:[baseCommitSha] }) })).json();
+      const commit = await (await step('commit', `${api}/git/commits`, { method:'POST', headers:HJ, body:JSON.stringify({ message:'pokecards sync', tree:tree.sha, parents:[baseCommitSha], ..._gitWho() }) })).json();
       if (!commit.sha) { _lastSyncErr='commit作成失敗'; return false; }
       const updR = await fetch(`${api}/git/refs/heads/${branch}`, { method:'PATCH', headers:HJ, body:JSON.stringify({ sha:commit.sha }) });
       if (updR.ok) { _pushedSha=commit.sha; return true; }

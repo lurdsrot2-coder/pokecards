@@ -181,7 +181,7 @@ def write_status(status):
         # （グローバル設定が無い環境だと、これが無いとcommitが黙って失敗する）
         who = git(['config', 'user.name'], work).stdout.decode('utf-8', 'replace').strip()
         if not who:
-            for key, val in (('user.name', 'lurdsrot2-coder'), ('user.email', 'lurds.rot2@gmail.com')):
+            for key, val in (('user.name', 'lurdsrot2-coder'), ('user.email', 'lurdsrot2-coder@users.noreply.github.com')):
                 src = git(['config', key], HERE).stdout.decode('utf-8', 'replace').strip()
                 git(['config', key, src or val], work)
     except Exception as e:

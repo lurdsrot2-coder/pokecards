@@ -3298,7 +3298,7 @@ def push(path, rel='docs/buylist-rush-bc.json', msg='chore: 買い得リスト�
     git(['sparse-checkout', 'set', 'docs'])
     # グローバル設定が無い環境だと、これが無いと commit が黙って失敗する
     if not git(['config', 'user.name']).stdout.strip():
-        for key, val in (('user.name', OWNER), ('user.email', 'lurds.rot2@gmail.com')):
+        for key, val in (('user.name', OWNER), ('user.email', 'lurdsrot2-coder@users.noreply.github.com')):
             src = git(['config', key], HERE).stdout.decode('utf-8', 'replace').strip()
             git(['config', key, src or val])
 
